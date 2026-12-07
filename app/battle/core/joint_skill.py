@@ -4,9 +4,15 @@
 같은 라운드에 선언하면 효과가 한 번 발동하며, 시전자는 먼저 선언한 쪽이다 —
 버프 부여자·위치·공격력 계수가 그 사람 기준이다. 라운드가 끝날 때까지 짝이
 선언하지 않으면 대기는 풀리고 낸 코스트는 돌려주지 않는다.
+
+사거리는 짝이 합류하는 선언에서만 본다. 먼저 선언한 뒤에도 두 사람 모두
+같은 라운드 안에서 움직일 수 있어, 효과가 나가는 시점의 위치가 아니면 의미가
+없기 때문이다. 그때 사거리 밖이면 양쪽 선언을 모두 취소하고 먼저 선언한 쪽의
+코스트도 돌려준다(JointSkillCancelledError).
 """
 
 from dataclasses import dataclass, replace
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Optional
 
 from battle.core.commands.models import (
@@ -22,8 +28,8 @@ from battle.exceptions import (
     error_joint_skill_already_used,
     error_joint_skill_locked,
     error_joint_target_mismatch,
-    error_joint_target_out_of_range,
     error_target_does_not_exist,
+    JointSkillCancelledError,
 )
 from battle.objects.define import BattlefieldColumnIndex, CombatStatType
 from battle.objects.models import CharacterId
@@ -41,6 +47,9 @@ class PendingJointSkill:
     skill_id: str
     declarer: CharacterId
     targets: tuple[JointTarget, ...]
+    # 취소될 때 돌려줄 코스트와, 돌려줬다고 알릴 먼저 한 선언 게시물.
+    cost: int = 0
+    source_post_id: Optional[str] = None
 
 
 def joint_partner_of(
@@ -85,22 +94,47 @@ def validate_joint_part(
         part = replace(part, targets=list(pending.targets))
 
     for target in part.targets:
-        if isinstance(target, CharacterId):
-            if target not in context.characters:
-                raise CommandValidationError(error_target_does_not_exist(target))
-            target_columns = context.find_character_columns(target)
-        else:
-            target_columns = (target,)
-        for member in members:
+        if isinstance(target, CharacterId) and target not in context.characters:
+            raise CommandValidationError(error_target_does_not_exist(target))
+    return part
+
+
+def check_joint_range(
+    context: "BattlefieldContext",
+    pending: PendingJointSkill,
+    partner: CharacterId,
+    columns_of: Callable[[CharacterId], tuple[BattlefieldColumnIndex, ...]],
+) -> None:
+    """짝이 합류하는 시점의 위치로 대상이 두 사람 모두의 사거리 안인지 본다.
+    columns_of는 같은 커맨드의 앞 파트 이동을 반영한 위치를 돌려준다."""
+    for target in pending.targets:
+        target_columns = (
+            columns_of(target) if isinstance(target, CharacterId) else (target,)
+        )
+        for member in (pending.declarer, partner):
             if not is_reachable_between(
-                context.find_character_columns(member),
+                columns_of(member),
                 target_columns,
                 context.characters[member].status[CombatStatType.RANGE],
             ):
-                raise CommandValidationError(
-                    error_joint_target_out_of_range(skill.id, member)
+                raise JointSkillCancelledError(
+                    pending.skill_id, pending.declarer, partner, member
                 )
-    return part
+
+
+def cancel_joint_pending(
+    context: "BattlefieldContext", error: JointSkillCancelledError
+) -> None:
+    """먼저 선언한 쪽의 대기를 걷고 코스트를 돌려준다. 스킬은 쓰지 않은 것으로
+    남아 같은 라운드에 다시 선언할 수 있다."""
+    pending = context.joint_pending.pop(error.skill_id, None)
+    if pending is None:
+        return
+    error.declarer_post_id = pending.source_post_id
+    declarer = context.characters.get(pending.declarer)
+    if declarer is not None:
+        declarer.status.remaining_cost += pending.cost
+        error.refunded_cost = pending.cost
 
 
 def joint_waiting_entry(skill_id: str, user_id: CharacterId) -> BattleLogEntry:
@@ -143,6 +177,8 @@ def dump_joint_state(context: "BattlefieldContext") -> dict:
                     else {"column": target.value}
                     for target in pending.targets
                 ],
+                "cost": pending.cost,
+                "source_post_id": pending.source_post_id,
             }
             for pending in context.joint_pending.values()
         ],
@@ -159,7 +195,12 @@ def load_joint_state(context: "BattlefieldContext", data: dict) -> None:
             else BattlefieldColumnIndex(int(target["column"]))
             for target in entry.get("targets", [])
         ]
+        source_post_id = entry.get("source_post_id")
         pending = PendingJointSkill(
-            str(entry["skill_id"]), CharacterId(str(entry["declarer"])), tuple(targets)
+            str(entry["skill_id"]),
+            CharacterId(str(entry["declarer"])),
+            tuple(targets),
+            cost=int(entry.get("cost", 0) or 0),
+            source_post_id=None if source_post_id is None else str(source_post_id),
         )
         context.joint_pending[pending.skill_id] = pending

@@ -11,6 +11,27 @@ class CommandValidationError(Exception):
     pass
 
 
+class JointSkillCancelledError(CommandValidationError):
+    """짝이 합류하는 선언에서 대상이 사거리 밖이라 합동 스킬을 양쪽 모두
+    취소한다. 먼저 선언한 쪽은 이미 코스트를 냈으므로, 잡는 쪽이 그 대기를
+    걷고 코스트를 돌려준 뒤(refunded_cost) 그 사람에게도 알린다."""
+
+    def __init__(
+        self,
+        skill_id: str,
+        declarer: CharacterId,
+        partner: CharacterId,
+        out_of_range: CharacterId,
+    ):
+        super().__init__(error_joint_cancelled(skill_id, out_of_range))
+        self.skill_id = skill_id
+        self.declarer = declarer
+        self.partner = partner
+        self.out_of_range = out_of_range
+        self.refunded_cost = 0
+        self.declarer_post_id: Optional[str] = None
+
+
 def error_too_many_characters(pos: BattlefieldColumnIndex) -> str:
     return f"지정한 위치({pos})에 이미 {CHARACTER_PER_COLUMN}명이 위치하고 있어 이동할 수 없습니다."
 
@@ -204,10 +225,18 @@ def error_joint_target_mismatch(skill_id: str) -> str:
     )
 
 
-def error_joint_target_out_of_range(skill_id: str, member: CharacterId) -> str:
+def error_joint_cancelled(skill_id: str, out_of_range: CharacterId) -> str:
     return (
-        f"합동 스킬({skill_id})의 대상이 {member.name}의 사거리 밖에 있습니다."
-        " 대상은 두 사람 모두의 사거리 안이어야 합니다."
+        f"합동 스킬({skill_id})의 대상이 {out_of_range.name}의 사거리 밖에 있어"
+        " 두 사람의 선언을 모두 취소하고 코스트를 돌려드렸습니다."
+    )
+
+
+def joint_cancelled_declarer_notice(error: JointSkillCancelledError) -> str:
+    return (
+        f"{error.partner.name}의 선언 시점에 합동 스킬({error.skill_id})의 대상이"
+        f" {error.out_of_range.name}의 사거리 밖에 있어 선언이 취소되었습니다."
+        f" 코스트 {error.refunded_cost}을(를) 돌려드렸습니다."
     )
 
 

@@ -5,6 +5,8 @@
 코스트는 돌려주지 않는다. 스킬마다 전투당 한 번만 쓸 수 있다.
 """
 
+from dataclasses import replace
+
 import pytest
 from battle.core.battlefield_context import BattlefieldContext
 from battle.core.commands.admin import ChangePhaseCommand
@@ -13,7 +15,7 @@ from battle.core.commands.models import BattleLogEntryKind
 from battle.core.commands.parser import parse_character_command
 from battle.core.joint_skill import dump_joint_state, load_joint_state
 from battle.core.round_manager import RoundManager
-from battle.exceptions import CommandValidationError
+from battle.exceptions import CommandValidationError, JointSkillCancelledError
 from battle.objects.define import (
     ActionType,
     BattlefieldColumnIndex,
@@ -175,10 +177,6 @@ class TestRejections:
         ctx = _make_context(place_second=False)
         self._expect_rejected(ctx, _start(ctx), FIRST, f"[{JOINT_SKILL_ID}/{ENEMY}]")
 
-    def test_target_out_of_partner_range(self):
-        ctx = _make_context(second_range=0)
-        self._expect_rejected(ctx, _start(ctx), FIRST, f"[{JOINT_SKILL_ID}/{ENEMY}]")
-
     def test_keyword_boost(self):
         ctx = _make_context()
         self._expect_rejected(ctx, _start(ctx), FIRST, f"[{JOINT_SKILL_ID}+/{ENEMY}]")
@@ -208,6 +206,76 @@ class TestRejections:
         ctx.on_start_round()
 
         self._expect_rejected(ctx, manager, FIRST, f"[{JOINT_SKILL_ID}/{ENEMY}]")
+
+
+class TestRangeAtJoin:
+    """사거리는 짝이 합류하는 시점의 위치로만 본다. 밖이면 양쪽을 모두 취소하고
+    먼저 선언한 쪽의 코스트도 돌려준다."""
+
+    def test_first_declaration_does_not_check_range(self):
+        ctx = _make_context(second_range=0)
+        manager = _start(ctx)
+
+        _declare(manager, ctx, FIRST, f"[{JOINT_SKILL_ID}/{ENEMY}]")
+
+        assert JOINT_SKILL_ID in ctx.joint_pending
+
+    def test_out_of_range_at_join_cancels_both_and_refunds(self):
+        ctx = _make_context(second_range=0)
+        manager = _start(ctx)
+        _declare(manager, ctx, FIRST, f"[{JOINT_SKILL_ID}/{ENEMY}]")
+
+        with pytest.raises(JointSkillCancelledError) as caught:
+            _declare(manager, ctx, SECOND, f"[{JOINT_SKILL_ID}]")
+
+        assert caught.value.out_of_range == CharacterId(SECOND)
+        assert caught.value.refunded_cost == 3
+        assert ctx.joint_pending == {}
+        assert JOINT_SKILL_ID not in ctx.joint_used
+        assert ctx.characters[CharacterId(FIRST)].status.remaining_cost == 3
+        assert ctx.characters[CharacterId(SECOND)].status.remaining_cost == 3
+        assert _hp(ctx, ENEMY) == 1000
+
+    def test_cancelled_skill_can_be_declared_again(self):
+        ctx = _make_context(second_range=0)
+        manager = _start(ctx)
+        _declare(manager, ctx, FIRST, f"[{JOINT_SKILL_ID}/{ENEMY}]")
+        with pytest.raises(JointSkillCancelledError):
+            _declare(manager, ctx, SECOND, f"[{JOINT_SKILL_ID}]")
+
+        _declare(manager, ctx, FIRST, f"[{JOINT_SKILL_ID}/{ENEMY}]")
+
+        assert JOINT_SKILL_ID in ctx.joint_pending
+
+    def test_partner_range_counts_a_move_earlier_in_the_same_command(self):
+        ctx = _make_context(second_range=0)
+        manager = _start(ctx)
+        _declare(manager, ctx, FIRST, f"[{JOINT_SKILL_ID}/{ENEMY}]")
+        ctx.characters[CharacterId(SECOND)].status.remaining_cost = 10
+        enemy_column = ctx.find_character_position(CharacterId(ENEMY))
+
+        _declare(
+            manager,
+            ctx,
+            SECOND,
+            f"[이동/{enemy_column.value + 1} - {JOINT_SKILL_ID}]",
+        )
+
+        assert ctx.find_character_position(CharacterId(SECOND)) == enemy_column
+        assert JOINT_SKILL_ID in ctx.joint_used
+        assert _hp(ctx, ENEMY) < 1000
+
+    def test_declarer_post_is_kept_for_the_refund_notice(self):
+        ctx = _make_context()
+        manager = _start(ctx)
+        command = parse_character_command(
+            CharacterId(FIRST), f"[{JOINT_SKILL_ID}/{ENEMY}]", ctx
+        )
+        manager.process_command(replace(command, source_post_id="123"))
+
+        pending = ctx.joint_pending[JOINT_SKILL_ID]
+        assert pending.source_post_id == "123"
+        assert pending.cost == 3
 
 
 class TestRoundEnd:

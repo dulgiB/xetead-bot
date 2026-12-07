@@ -25,6 +25,9 @@ class CharacterCommand:
     # 재전개되므로, 경로 광역처럼 출발 열을 읽는 효과가 이미 옮겨 간 위치를
     # 출발 열로 오인하지 않게 PRE가 채워 둔다. None이면 현재 위치다.
     departure_position: Optional[BattlefieldColumnIndex] = None
+    # 이 커맨드를 담은 게시물. 합동 스킬이 취소되면 먼저 한 선언에 답글로
+    # 코스트 반환을 알린다.
+    source_post_id: Optional[str] = None
 
     @property
     def is_resolution_reexpansion(self) -> bool:
