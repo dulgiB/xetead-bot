@@ -1322,11 +1322,20 @@ class MastodonBotListener(StreamListener):
                 state.session,
                 str(state.preparation_status_id),
                 log_sheets.FieldBattleType.MAIN,
+                post_id=str(status_id),
             )
             reply_status, _ = self._reply_with_calc(
                 status_id, acct, visibility, response, calc_text
             )
             _persist_battle_log(state, battle_log, str(reply_status["id"]))
+            while state.session.joint_fail_notices:
+                notice = state.session.joint_fail_notices.pop(0)
+                self._reply(
+                    normalize_post_id(notice.post_id),
+                    notice.acct,
+                    visibility,
+                    notice.text,
+                )
             return
 
         nc = state.noncombat

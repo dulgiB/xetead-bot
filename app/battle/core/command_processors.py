@@ -20,9 +20,19 @@ from battle.core.commands.models import (
     CommandPartProcessResult,
     CommandProcessResult,
 )
+from battle.core.joint_skill import (
+    check_joint_range,
+    PendingJointSkill,
+    joint_fired_entry,
+    joint_partner_of,
+    joint_waiting_entry,
+    settle_joint_failure,
+    validate_joint_part,
+)
 from battle.core.taunt_redirect import assign_taunt_redirects
 from battle.exceptions import (
     CommandValidationError,
+    JointSkillFailedError,
     error_attack_position_too_far,
     error_character_already_on_field,
     error_character_is_defeated,
@@ -59,7 +69,7 @@ from battle.objects.define import (
 )
 from battle.objects.extensions import get_total_cost
 from battle.objects.models import CharacterId, ValueWithModifiers
-from battle.objects.skill.models import landing_column
+from battle.objects.skill.models import Skill, landing_column
 from battle.objects.skill.target_functions import SkillTargetRuleAllyColumn
 
 if TYPE_CHECKING:
@@ -110,7 +120,11 @@ def process_admin_command(
 def process_ally_command(
     context: BattlefieldContext, command: CharacterCommand
 ) -> CommandProcessResult:
-    maybe_expanded_parts, needed_cost = try_expansion_if_valid(context, command)
+    try:
+        maybe_expanded_parts, needed_cost = try_expansion_if_valid(context, command)
+    except JointSkillFailedError as error:
+        settle_joint_failure(context, error)
+        raise
     if not maybe_expanded_parts:
         return CommandProcessResult(original_command=command, part_results=[])
 
@@ -141,12 +155,50 @@ def process_ally_command(
     # 코스트·체력·아이템은 검증과 실제 처리를 모두 통과한 뒤에만 소모한다.
     user = context.characters[command.user_id]
     user.status.remaining_cost -= needed_cost
+    _commit_joint_declarations(context, command, results_per_part)
     _apply_keyword_boost_cost(context, user, command, results_per_part)
     for part in command.parts:
         if part.type_ == ActionType.USE_ITEM and part.item_id is not None:
             context.inventory.consume(command.user_id.name, part.item_id)
 
     return CommandProcessResult(original_command=command, part_results=results_per_part)
+
+
+def _commit_joint_declarations(
+    context: BattlefieldContext,
+    command: CharacterCommand,
+    results_per_part: list[CommandPartProcessResult],
+) -> None:
+    """합동 스킬 선언을 대기로 등록하거나, 짝의 대기에 합류했으면 사용 처리한다.
+    전개는 검증 중에도 돌므로 상태는 처리가 끝난 여기서만 바꾼다."""
+    user = context.characters[command.user_id]
+    for part in command.parts:
+        if part.type_ != ActionType.SKILL:
+            continue
+        skill = _find_skill(user, part)
+        if skill is None or not skill.data.is_joint:
+            continue
+        skill_id = skill.data.id
+        pending = joint_partner_of(context, skill_id, command.user_id)
+        if pending is not None:
+            del context.joint_pending[skill_id]
+            context.joint_used.add(skill_id)
+            entry = joint_fired_entry(skill_id, command.user_id, pending)
+        else:
+            context.joint_pending[skill_id] = PendingJointSkill(
+                skill_id,
+                command.user_id,
+                tuple(part.targets),
+                source_post_id=command.source_post_id,
+            )
+            entry = joint_waiting_entry(skill_id, command.user_id)
+        for result in results_per_part:
+            if result.expanded_part.original_part is part:
+                result.log_entries.insert(0, entry)
+
+
+def _find_skill(user: "CombatCharacter", part: CommandPart) -> Optional[Skill]:
+    return next((s for s in user.skills if s.data.id == part.skill_id), None)
 
 
 def process_enemy_command_on_pre_action(
@@ -382,6 +434,15 @@ def try_expansion_if_valid(
         for part in command.parts
     ]
 
+    command.parts[:] = [
+        validate_joint_part(context, command.user_id, part, skill.data)
+        if part.type_ == ActionType.SKILL
+        and (skill := _find_skill(user, part)) is not None
+        and skill.data.is_joint
+        else part
+        for part in command.parts
+    ]
+
     keyword_part = _validate_keyword_boost(context, user, command)
 
     for part in command.parts:
@@ -454,11 +515,31 @@ def try_expansion_if_valid(
             context, user, command_data.original_part
         )
 
+        original_part = command_data.original_part
+        # 합동 스킬은 사거리를 두 사람 모두 기준으로 짝이 합류할 때만 본다.
+        # 먼저 하는 선언과 아래 시전자 한 명 기준의 검증은 건너뛴다.
+        joint_part = isinstance(original_part, CommandPart) and _is_joint_part(
+            user, original_part
+        )
+        if joint_part:
+            assert isinstance(original_part, CommandPart)
+            assert original_part.skill_id is not None
+            pending = joint_partner_of(context, original_part.skill_id, command.user_id)
+            if pending is not None:
+                check_joint_range(
+                    context,
+                    pending,
+                    command.user_id,
+                    columns_for_span(user_pos, user.span),
+                    target_columns,
+                    get_total_cost([original_part], command.user_id, context),
+                )
+
         # 돌진 거리는 이동 전 위치에서 착지 열까지로 본다. 아래 대미지 검증은
         # 이동을 반영한 뒤라 주대상과 같은 열에서 재므로 언제나 통과한다.
-        original_part = command_data.original_part
         if (
-            isinstance(original_part, CommandPart)
+            not joint_part
+            and isinstance(original_part, CommandPart)
             and original_part.type_ == ActionType.SKILL
             and _skill_data_of(user, original_part).lands_on_target_column
         ):
@@ -483,7 +564,8 @@ def try_expansion_if_valid(
         # 열로 돌진하는 효과도 같은 이유로 이동 전 위치에서 도착 열까지를 본다.
         # 제자리 돌진은 이동 없는 열 광역기가 되므로 거부한다.
         if (
-            isinstance(original_part, CommandPart)
+            not joint_part
+            and isinstance(original_part, CommandPart)
             and original_part.type_ == ActionType.SKILL
         ):
             for effect in _skill_data_of(user, original_part).effects:
@@ -505,7 +587,7 @@ def try_expansion_if_valid(
 
         # 아군 열 광역(SkillTargetRuleAllyColumn)은 버프·회복만 주는 경우가
         # 많아 아래 대미지 검증에 걸리지 않는다. 지정한 열마다 사거리를 본다.
-        for column in _ally_column_inputs(user, original_part):
+        for column in [] if joint_part else _ally_column_inputs(user, original_part):
             if not is_reachable_between(
                 columns_for_span(user_pos, user.span), (column,), effective_range
             ):
@@ -514,7 +596,7 @@ def try_expansion_if_valid(
         # 열 범위 광역(SkillTargetRuleColumnRange)은 지정한 열만 사거리 안이면
         # 된다. 범위로 넓어진 나머지 열의 대상까지 사거리로 거르면 "중심 열을
         # 사거리 안에 두고 넓게 친다"는 설계가 사거리 큰 시전자 전용이 된다.
-        area_center = _area_center_column(user, original_part)
+        area_center = None if joint_part else _area_center_column(user, original_part)
         moved_in_part: dict[CharacterId, BattlefieldColumnIndex] = {}
 
         for sub_data in command_data.data_per_effect:
@@ -561,6 +643,8 @@ def try_expansion_if_valid(
                 target_id = damage_data.target_id
                 if target_id not in context.characters:
                     raise CommandValidationError(error_target_does_not_exist(target_id))
+                if joint_part:
+                    continue
 
                 if area_center is not None:
                     # 이동을 반영한 시전자 위치에서 지정한 열 하나만 본다.
@@ -699,6 +783,13 @@ def _ally_column_inputs(
     if skill is None or not isinstance(skill.target_rule, SkillTargetRuleAllyColumn):
         return []
     return [t for t in part.targets if isinstance(t, BattlefieldColumnIndex)]
+
+
+def _is_joint_part(user: "CombatCharacter", part: CommandPart) -> bool:
+    if part.type_ != ActionType.SKILL:
+        return False
+    skill = _find_skill(user, part)
+    return skill is not None and skill.data.is_joint
 
 
 def _skill_data_of(user: "CombatCharacter", part: CommandPart) -> "SkillData":

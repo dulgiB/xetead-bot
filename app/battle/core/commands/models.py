@@ -25,6 +25,9 @@ class CharacterCommand:
     # 재전개되므로, 경로 광역처럼 출발 열을 읽는 효과가 이미 옮겨 간 위치를
     # 출발 열로 오인하지 않게 PRE가 채워 둔다. None이면 현재 위치다.
     departure_position: Optional[BattlefieldColumnIndex] = None
+    # 이 커맨드를 담은 게시물. 합동 스킬이 취소되면 먼저 한 선언에 답글로
+    # 코스트 반환을 알린다.
+    source_post_id: Optional[str] = None
 
     @property
     def is_resolution_reexpansion(self) -> bool:
@@ -170,6 +173,8 @@ class BattleLogEntryKind(str, Enum):
     DEBUFF_CLEAR = "debuff_clear"
     BUFF_CLEAR = "buff_clear"
     FIELD_EFFECT = "field_effect"
+    # 합동 스킬의 선언 대기와 불발. 대상이 아니라 선언한 캐릭터 이름이 들어간다.
+    JOINT_SKILL = "joint_skill"
     SUMMON = "summon"
     # 방어막/반사 등이 항목 자체를 없앴을 때 "왜 대미지가 안 보이는지"를
     # 답글에 남기기 위한 종류.

@@ -1,5 +1,5 @@
 import os
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 from battle.core.battlefield_context import BattlefieldContext
 from battle.core.commands.admin import ChangePhaseCommand
@@ -13,6 +13,9 @@ from battle.objects.passive_skill.models import PassiveSkillData
 from battle.objects.skill.models import SkillData
 from spreadsheets.inventory import Inventory
 from spreadsheets.models.combat import CombatCharacterDataFromSpreadsheet
+
+if TYPE_CHECKING:
+    from bot.commands.character import JointFailNotice
 
 _PHASE_ORDER: list[RoundPhaseType] = [
     RoundPhaseType.ENEMY_PRE_ACTION,
@@ -61,6 +64,8 @@ class BattleSession:
         # 캐릭터별로 봇이 마지막으로 "캐릭터"/"에너미" 시트에서 읽거나 쓴 체력.
         # GM이 시트에서 고친 체력을 가려내는 기준이다(sync_hp_from_sheet()).
         self.sheet_hp: dict[str, int] = {}
+        # 답글을 보낸 뒤 보낼, 취소된 합동 스킬의 먼저 한 선언에 대한 안내.
+        self.joint_fail_notices: list["JointFailNotice"] = []
 
     @property
     def current_phase(self) -> RoundPhaseType:

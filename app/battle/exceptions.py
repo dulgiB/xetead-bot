@@ -1,3 +1,4 @@
+from enum import Enum
 from typing import Optional
 
 from battle.objects.define import (
@@ -9,6 +10,68 @@ from battle.objects.models import CharacterId
 
 class CommandValidationError(Exception):
     pass
+
+
+class JointFailReason(Enum):
+    OUT_OF_DECLARER_RANGE = "out_of_declarer_range"
+    TARGET_GONE = "target_gone"
+    DECLARER_GONE = "declarer_gone"
+
+
+class JointSkillFailedError(CommandValidationError):
+    """짝이 합류하는 선언에서, 합류하는 쪽이 커맨드를 고쳐도 성공할 수 없는
+    이유로 합동 스킬이 실패했다. 잡는 쪽(process_ally_command)이 대기를 걷고,
+    사거리 실패면 합류하는 쪽에게 합동 스킬 코스트만 차감한 뒤 잔여 코스트를
+    채운다. 먼저 선언한 쪽이 낸 코스트는 돌려주지 않는다."""
+
+    def __init__(
+        self,
+        reason: JointFailReason,
+        skill_id: str,
+        declarer: CharacterId,
+        partner: CharacterId,
+        joint_cost: int,
+    ):
+        super().__init__()
+        self.reason = reason
+        self.skill_id = skill_id
+        self.declarer = declarer
+        self.partner = partner
+        self.joint_cost = joint_cost
+        self.partner_remaining_cost = 0
+        self.declarer_remaining_cost: Optional[int] = None
+        self.declarer_post_id: Optional[str] = None
+
+    @property
+    def charges_partner(self) -> bool:
+        return self.reason is JointFailReason.OUT_OF_DECLARER_RANGE
+
+    def _cause(self) -> str:
+        if self.reason is JointFailReason.OUT_OF_DECLARER_RANGE:
+            return f"합동 스킬 【{self.skill_id}】의 대상이 {self.declarer.name}의 사거리 밖에 있어"
+        if self.reason is JointFailReason.TARGET_GONE:
+            return f"합동 스킬 【{self.skill_id}】의 대상이 필드에 없어"
+        return f"합동 스킬 【{self.skill_id}】을(를) 먼저 선언한 {self.declarer.name}이(가) 필드에 없어"
+
+    def __str__(self) -> str:
+        refund = (
+            "합동 스킬 소모분을 제외한 코스트가 반환됩니다."
+            if self.charges_partner
+            else "코스트가 모두 반환됩니다."
+        )
+        return (
+            f"{self._cause()} 스킬 사용이 실패했습니다. {refund}"
+            f" (잔여 코스트: {self.partner_remaining_cost})"
+        )
+
+    def declarer_notice(self) -> Optional[str]:
+        if self.declarer_remaining_cost is None:
+            return None
+        return (
+            f"{self.partner.name}의 선언 시점에 {self._cause()} 스킬 사용이"
+            " 실패했습니다. 소모한 코스트는 반환되지 않습니다."
+            f" (잔여 코스트: {self.declarer_remaining_cost})"
+        )
 
 
 def error_too_many_characters(pos: BattlefieldColumnIndex) -> str:
@@ -179,3 +242,37 @@ def error_not_a_field_effect(effect_id: str, target_type: str) -> str:
 
 def error_field_effects_not_available_here() -> str:
     return "이 전투에서는 필드 효과를 사용할 수 없습니다."
+
+
+def error_joint_skill_locked(skill_id: str) -> str:
+    return f"합동 스킬({skill_id})은 아직 해금되지 않았습니다."
+
+
+def error_joint_skill_already_used(skill_id: str) -> str:
+    return f"합동 스킬({skill_id})은 이번 전투에서 이미 사용했습니다."
+
+
+def error_joint_partner_not_on_field(skill_id: str, names: list[str]) -> str:
+    return f"합동 스킬({skill_id})의 짝({', '.join(names)})이 필드에 없습니다."
+
+
+def error_joint_already_declared(skill_id: str) -> str:
+    return f"합동 스킬({skill_id})은 이미 선언했습니다. 짝의 선언을 기다리는 중입니다."
+
+
+def error_joint_target_mismatch(skill_id: str) -> str:
+    return (
+        f"합동 스킬({skill_id})의 대상은 먼저 선언한 짝과 같아야 합니다."
+        " 대상을 생략하면 짝이 지정한 대상을 그대로 씁니다."
+    )
+
+
+def error_joint_target_out_of_range(skill_id: str, member: CharacterId) -> str:
+    return (
+        f"합동 스킬 【{skill_id}】의 대상이 {member.name}의 사거리 밖에 있습니다."
+        " 위치를 정정해 다시 선언해 주세요."
+    )
+
+
+def error_joint_keyword_not_allowed() -> str:
+    return "합동 스킬에는 키워드 보정을 쓸 수 없습니다."
