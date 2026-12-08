@@ -1328,8 +1328,8 @@ class MastodonBotListener(StreamListener):
                 status_id, acct, visibility, response, calc_text
             )
             _persist_battle_log(state, battle_log, str(reply_status["id"]))
-            while state.session.joint_cancel_notices:
-                notice = state.session.joint_cancel_notices.pop(0)
+            while state.session.joint_fail_notices:
+                notice = state.session.joint_fail_notices.pop(0)
                 self._reply(
                     normalize_post_id(notice.post_id),
                     notice.acct,

@@ -7,8 +7,15 @@
 
 사거리는 짝이 합류하는 선언에서만 본다. 먼저 선언한 뒤에도 두 사람 모두
 같은 라운드 안에서 움직일 수 있어, 효과가 나가는 시점의 위치가 아니면 의미가
-없기 때문이다. 그때 사거리 밖이면 양쪽 선언을 모두 취소하고 먼저 선언한 쪽의
-코스트도 돌려준다(JointSkillCancelledError).
+없기 때문이다. 실패는 합류하는 쪽이 고칠 수 있는지로 갈린다:
+
+- 합류하는 쪽의 사거리 밖: 합류하는 쪽이 이동을 고치면 성공할 수 있으므로
+  평범한 검증 실패다. 대기는 남고 합류하는 쪽은 코스트를 내지 않는다.
+- 먼저 선언한 쪽의 사거리 밖, 대상이나 먼저 선언한 쪽이 필드에 없음: 합류하는
+  쪽이 무엇을 고쳐도 성공할 수 없으므로 대기를 걷는다(JointSkillFailedError).
+  먼저 선언한 쪽의 코스트는 불발과 같이 돌려주지 않고, 사거리 실패면 합류하는
+  쪽도 합동 스킬 코스트만 낸다. 두 사람이 함께 선언했으니 대가도 함께 치른다.
+  스킬은 쓰지 않은 것으로 남는다.
 """
 
 from dataclasses import dataclass, replace
@@ -28,8 +35,10 @@ from battle.exceptions import (
     error_joint_skill_already_used,
     error_joint_skill_locked,
     error_joint_target_mismatch,
+    error_joint_target_out_of_range,
     error_target_does_not_exist,
-    JointSkillCancelledError,
+    JointFailReason,
+    JointSkillFailedError,
 )
 from battle.objects.define import BattlefieldColumnIndex, CombatStatType
 from battle.objects.models import CharacterId
@@ -47,8 +56,7 @@ class PendingJointSkill:
     skill_id: str
     declarer: CharacterId
     targets: tuple[JointTarget, ...]
-    # 취소될 때 돌려줄 코스트와, 돌려줬다고 알릴 먼저 한 선언 게시물.
-    cost: int = 0
+    # 짝의 합류 시점에 실패하면 알릴 먼저 한 선언 게시물.
     source_post_id: Optional[str] = None
 
 
@@ -82,16 +90,23 @@ def validate_joint_part(
     if pending is not None and pending.declarer == user_id:
         raise CommandValidationError(error_joint_already_declared(skill.id))
 
+    if pending is not None:
+        if part.targets and tuple(part.targets) != pending.targets:
+            raise CommandValidationError(error_joint_target_mismatch(skill.id))
+        if pending.declarer not in context.characters:
+            raise _failed(JointFailReason.DECLARER_GONE, pending, user_id)
+        if any(
+            isinstance(target, CharacterId) and target not in context.characters
+            for target in pending.targets
+        ):
+            raise _failed(JointFailReason.TARGET_GONE, pending, user_id)
+        part = replace(part, targets=list(pending.targets))
+
     members, missing = context.joint_skill_members(skill)
     if missing:
         raise CommandValidationError(
             error_joint_partner_not_on_field(skill.id, missing)
         )
-
-    if pending is not None:
-        if part.targets and tuple(part.targets) != pending.targets:
-            raise CommandValidationError(error_joint_target_mismatch(skill.id))
-        part = replace(part, targets=list(pending.targets))
 
     for target in part.targets:
         if isinstance(target, CharacterId) and target not in context.characters:
@@ -99,42 +114,78 @@ def validate_joint_part(
     return part
 
 
+def _failed(
+    reason: JointFailReason,
+    pending: PendingJointSkill,
+    partner: CharacterId,
+    joint_cost: int = 0,
+) -> JointSkillFailedError:
+    return JointSkillFailedError(
+        reason, pending.skill_id, pending.declarer, partner, joint_cost
+    )
+
+
 def check_joint_range(
     context: "BattlefieldContext",
     pending: PendingJointSkill,
     partner: CharacterId,
-    columns_of: Callable[[CharacterId], tuple[BattlefieldColumnIndex, ...]],
+    partner_columns: tuple[BattlefieldColumnIndex, ...],
+    target_columns_after_moves: Callable[
+        [CharacterId], tuple[BattlefieldColumnIndex, ...]
+    ],
+    joint_cost: int,
 ) -> None:
-    """짝이 합류하는 시점의 위치로 대상이 두 사람 모두의 사거리 안인지 본다.
-    columns_of는 같은 커맨드의 앞 파트 이동을 반영한 위치를 돌려준다."""
+    """대상이 두 사람 모두의 사거리 안인지 본다. 먼저 선언한 쪽은 지금 필드
+    위치로 본다 — 합류하는 쪽의 커맨드는 실패하면 하나도 처리되지 않으므로,
+    그 커맨드의 이동을 반영해 통과시키면 안 된다. 먼저 선언한 쪽을 먼저 보아,
+    둘 다 사거리 밖이면 고칠 수 없는 실패로 친다."""
+    declarer = context.characters[pending.declarer]
     for target in pending.targets:
-        target_columns = (
-            columns_of(target) if isinstance(target, CharacterId) else (target,)
+        if isinstance(target, CharacterId):
+            field_columns = context.find_character_columns(target)
+        else:
+            field_columns = (target,)
+        if not is_reachable_between(
+            context.find_character_columns(pending.declarer),
+            field_columns,
+            declarer.status[CombatStatType.RANGE],
+        ):
+            raise _failed(
+                JointFailReason.OUT_OF_DECLARER_RANGE, pending, partner, joint_cost
+            )
+
+    for target in pending.targets:
+        moved_columns = (
+            target_columns_after_moves(target)
+            if isinstance(target, CharacterId)
+            else (target,)
         )
-        for member in (pending.declarer, partner):
-            if not is_reachable_between(
-                columns_of(member),
-                target_columns,
-                context.characters[member].status[CombatStatType.RANGE],
-            ):
-                raise JointSkillCancelledError(
-                    pending.skill_id, pending.declarer, partner, member
-                )
+        if not is_reachable_between(
+            partner_columns,
+            moved_columns,
+            context.characters[partner].status[CombatStatType.RANGE],
+        ):
+            raise CommandValidationError(
+                error_joint_target_out_of_range(pending.skill_id, partner)
+            )
 
 
-def cancel_joint_pending(
-    context: "BattlefieldContext", error: JointSkillCancelledError
+def settle_joint_failure(
+    context: "BattlefieldContext", error: JointSkillFailedError
 ) -> None:
-    """먼저 선언한 쪽의 대기를 걷고 코스트를 돌려준다. 스킬은 쓰지 않은 것으로
-    남아 같은 라운드에 다시 선언할 수 있다."""
+    """대기를 걷고, 사거리 실패면 합류하는 쪽에게 합동 스킬 코스트를 물린 뒤
+    답글에 쓸 잔여 코스트를 채운다. 같은 커맨드의 다른 파트는 처리되지 않으므로
+    그 코스트는 내지 않는다."""
     pending = context.joint_pending.pop(error.skill_id, None)
-    if pending is None:
-        return
-    error.declarer_post_id = pending.source_post_id
-    declarer = context.characters.get(pending.declarer)
+    if pending is not None:
+        error.declarer_post_id = pending.source_post_id
+    partner = context.characters[error.partner]
+    if error.charges_partner:
+        partner.status.remaining_cost -= error.joint_cost
+    error.partner_remaining_cost = partner.status.remaining_cost
+    declarer = context.characters.get(error.declarer)
     if declarer is not None:
-        declarer.status.remaining_cost += pending.cost
-        error.refunded_cost = pending.cost
+        error.declarer_remaining_cost = declarer.status.remaining_cost
 
 
 def joint_waiting_entry(skill_id: str, user_id: CharacterId) -> BattleLogEntry:
@@ -177,7 +228,6 @@ def dump_joint_state(context: "BattlefieldContext") -> dict:
                     else {"column": target.value}
                     for target in pending.targets
                 ],
-                "cost": pending.cost,
                 "source_post_id": pending.source_post_id,
             }
             for pending in context.joint_pending.values()
@@ -200,7 +250,6 @@ def load_joint_state(context: "BattlefieldContext", data: dict) -> None:
             str(entry["skill_id"]),
             CharacterId(str(entry["declarer"])),
             tuple(targets),
-            cost=int(entry.get("cost", 0) or 0),
             source_post_id=None if source_post_id is None else str(source_post_id),
         )
         context.joint_pending[pending.skill_id] = pending

@@ -15,7 +15,11 @@ from battle.core.commands.models import BattleLogEntryKind
 from battle.core.commands.parser import parse_character_command
 from battle.core.joint_skill import dump_joint_state, load_joint_state
 from battle.core.round_manager import RoundManager
-from battle.exceptions import CommandValidationError, JointSkillCancelledError
+from battle.exceptions import (
+    CommandValidationError,
+    JointFailReason,
+    JointSkillFailedError,
+)
 from battle.objects.define import (
     ActionType,
     BattlefieldColumnIndex,
@@ -63,6 +67,7 @@ def _make_context(
     *,
     unlocked: bool = True,
     second_name: str = SECOND,
+    first_range: int = 3,
     second_range: int = 3,
     place_second: bool = True,
 ) -> BattlefieldContext:
@@ -71,7 +76,9 @@ def _make_context(
         skill_dict={JOINT_SKILL_ID: _joint_skill(unlocked=unlocked)},
     )
     ctx.add_character(
-        get_test_preset(FIRST, atk=5), FactionType.ALLY, BattlefieldColumnIndex(0)
+        get_test_preset(FIRST, atk=5, attack_range=first_range),
+        FactionType.ALLY,
+        BattlefieldColumnIndex(0),
     )
     if place_second:
         ctx.add_character(
@@ -209,50 +216,37 @@ class TestRejections:
 
 
 class TestRangeAtJoin:
-    """사거리는 짝이 합류하는 시점의 위치로만 본다. 밖이면 양쪽을 모두 취소하고
-    먼저 선언한 쪽의 코스트도 돌려준다."""
+    """사거리는 짝이 합류하는 시점의 위치로만 본다. 합류하는 쪽이 고칠 수 있는
+    실패는 평범한 검증 실패이고, 고칠 수 없는 실패는 대기를 걷는다."""
 
     def test_first_declaration_does_not_check_range(self):
-        ctx = _make_context(second_range=0)
+        ctx = _make_context(first_range=0)
         manager = _start(ctx)
 
         _declare(manager, ctx, FIRST, f"[{JOINT_SKILL_ID}/{ENEMY}]")
 
         assert JOINT_SKILL_ID in ctx.joint_pending
 
-    def test_out_of_range_at_join_cancels_both_and_refunds(self):
+    def test_out_of_partner_range_keeps_the_declaration_and_costs_nothing(self):
         ctx = _make_context(second_range=0)
         manager = _start(ctx)
         _declare(manager, ctx, FIRST, f"[{JOINT_SKILL_ID}/{ENEMY}]")
 
-        with pytest.raises(JointSkillCancelledError) as caught:
+        with pytest.raises(CommandValidationError) as caught:
             _declare(manager, ctx, SECOND, f"[{JOINT_SKILL_ID}]")
 
-        assert caught.value.out_of_range == CharacterId(SECOND)
-        assert caught.value.refunded_cost == 3
-        assert ctx.joint_pending == {}
-        assert JOINT_SKILL_ID not in ctx.joint_used
-        assert ctx.characters[CharacterId(FIRST)].status.remaining_cost == 3
+        assert not isinstance(caught.value, JointSkillFailedError)
+        assert JOINT_SKILL_ID in ctx.joint_pending
         assert ctx.characters[CharacterId(SECOND)].status.remaining_cost == 3
-        assert _hp(ctx, ENEMY) == 1000
 
-    def test_cancelled_skill_can_be_declared_again(self):
-        ctx = _make_context(second_range=0)
-        manager = _start(ctx)
-        _declare(manager, ctx, FIRST, f"[{JOINT_SKILL_ID}/{ENEMY}]")
-        with pytest.raises(JointSkillCancelledError):
-            _declare(manager, ctx, SECOND, f"[{JOINT_SKILL_ID}]")
-
-        _declare(manager, ctx, FIRST, f"[{JOINT_SKILL_ID}/{ENEMY}]")
-
-        assert JOINT_SKILL_ID in ctx.joint_pending
-
-    def test_partner_range_counts_a_move_earlier_in_the_same_command(self):
+    def test_partner_can_correct_with_a_move_in_the_same_round(self):
         ctx = _make_context(second_range=0)
         manager = _start(ctx)
         _declare(manager, ctx, FIRST, f"[{JOINT_SKILL_ID}/{ENEMY}]")
         ctx.characters[CharacterId(SECOND)].status.remaining_cost = 10
         enemy_column = ctx.find_character_position(CharacterId(ENEMY))
+        with pytest.raises(CommandValidationError):
+            _declare(manager, ctx, SECOND, f"[{JOINT_SKILL_ID}]")
 
         _declare(
             manager,
@@ -265,7 +259,81 @@ class TestRangeAtJoin:
         assert JOINT_SKILL_ID in ctx.joint_used
         assert _hp(ctx, ENEMY) < 1000
 
-    def test_declarer_post_is_kept_for_the_refund_notice(self):
+    def test_out_of_declarer_range_fails_both_and_charges_only_the_joint_cost(self):
+        ctx = _make_context(first_range=0)
+        manager = _start(ctx)
+        _declare(manager, ctx, FIRST, f"[{JOINT_SKILL_ID}/{ENEMY}]")
+        ctx.characters[CharacterId(SECOND)].status.remaining_cost = 10
+
+        with pytest.raises(JointSkillFailedError) as caught:
+            _declare(manager, ctx, SECOND, f"[이동/3 - {JOINT_SKILL_ID}]")
+
+        error = caught.value
+        assert error.reason is JointFailReason.OUT_OF_DECLARER_RANGE
+        assert ctx.joint_pending == {}
+        assert JOINT_SKILL_ID not in ctx.joint_used
+        assert ctx.characters[CharacterId(FIRST)].status.remaining_cost == 0
+        assert ctx.characters[CharacterId(SECOND)].status.remaining_cost == 7
+        assert ctx.find_character_position(CharacterId(SECOND)).value == 1
+        assert _hp(ctx, ENEMY) == 1000
+        assert error.partner_remaining_cost == 7
+        assert error.declarer_remaining_cost == 0
+        assert "합동 스킬 소모분을 제외한 코스트가 반환됩니다. (잔여 코스트: 7)" in str(
+            error
+        )
+        assert "소모한 코스트는 반환되지 않습니다. (잔여 코스트: 0)" in (
+            error.declarer_notice() or ""
+        )
+
+    def test_partner_move_does_not_rescue_the_declarer_range(self):
+        ctx = _make_context(first_range=1)
+        manager = _start(ctx)
+        _declare(manager, ctx, FIRST, f"[{JOINT_SKILL_ID}/{ENEMY}]")
+
+        with pytest.raises(JointSkillFailedError):
+            _declare(manager, ctx, SECOND, f"[{JOINT_SKILL_ID}]")
+
+    def test_failed_skill_can_be_declared_again(self):
+        ctx = _make_context(first_range=0)
+        manager = _start(ctx)
+        _declare(manager, ctx, FIRST, f"[{JOINT_SKILL_ID}/{ENEMY}]")
+        with pytest.raises(JointSkillFailedError):
+            _declare(manager, ctx, SECOND, f"[{JOINT_SKILL_ID}]")
+
+        assert JOINT_SKILL_ID not in ctx.joint_used
+        ctx.characters[CharacterId(SECOND)].status.remaining_cost = 3
+        _declare(manager, ctx, SECOND, f"[{JOINT_SKILL_ID}/{ENEMY}]")
+
+        assert ctx.joint_pending[JOINT_SKILL_ID].declarer == CharacterId(SECOND)
+
+    def test_target_gone_fails_without_charging_the_partner(self):
+        ctx = _make_context()
+        manager = _start(ctx)
+        _declare(manager, ctx, FIRST, f"[{JOINT_SKILL_ID}/{ENEMY}]")
+        ctx.remove_character(CharacterId(ENEMY))
+
+        with pytest.raises(JointSkillFailedError) as caught:
+            _declare(manager, ctx, SECOND, f"[{JOINT_SKILL_ID}]")
+
+        assert caught.value.reason is JointFailReason.TARGET_GONE
+        assert ctx.joint_pending == {}
+        assert ctx.characters[CharacterId(SECOND)].status.remaining_cost == 3
+        assert "코스트가 모두 반환됩니다. (잔여 코스트: 3)" in str(caught.value)
+
+    def test_declarer_gone_fails_without_a_notice(self):
+        ctx = _make_context()
+        manager = _start(ctx)
+        _declare(manager, ctx, FIRST, f"[{JOINT_SKILL_ID}/{ENEMY}]")
+        ctx.remove_character(CharacterId(FIRST))
+
+        with pytest.raises(JointSkillFailedError) as caught:
+            _declare(manager, ctx, SECOND, f"[{JOINT_SKILL_ID}]")
+
+        assert caught.value.reason is JointFailReason.DECLARER_GONE
+        assert ctx.joint_pending == {}
+        assert caught.value.declarer_notice() is None
+
+    def test_declarer_post_is_kept_for_the_failure_notice(self):
         ctx = _make_context()
         manager = _start(ctx)
         command = parse_character_command(
@@ -273,9 +341,7 @@ class TestRangeAtJoin:
         )
         manager.process_command(replace(command, source_post_id="123"))
 
-        pending = ctx.joint_pending[JOINT_SKILL_ID]
-        assert pending.source_post_id == "123"
-        assert pending.cost == 3
+        assert ctx.joint_pending[JOINT_SKILL_ID].source_post_id == "123"
 
 
 class TestRoundEnd:

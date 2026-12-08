@@ -15,7 +15,7 @@ from spreadsheets.inventory import Inventory
 from spreadsheets.models.combat import CombatCharacterDataFromSpreadsheet
 
 if TYPE_CHECKING:
-    from bot.commands.character import JointCancelNotice
+    from bot.commands.character import JointFailNotice
 
 _PHASE_ORDER: list[RoundPhaseType] = [
     RoundPhaseType.ENEMY_PRE_ACTION,
@@ -65,7 +65,7 @@ class BattleSession:
         # GM이 시트에서 고친 체력을 가려내는 기준이다(sync_hp_from_sheet()).
         self.sheet_hp: dict[str, int] = {}
         # 답글을 보낸 뒤 보낼, 취소된 합동 스킬의 먼저 한 선언에 대한 안내.
-        self.joint_cancel_notices: list["JointCancelNotice"] = []
+        self.joint_fail_notices: list["JointFailNotice"] = []
 
     @property
     def current_phase(self) -> RoundPhaseType:

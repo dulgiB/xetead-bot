@@ -8,8 +8,7 @@ from battle.core.commands.define import RoundPhaseType
 from battle.core.commands.parser import count_bracket_groups, parse_character_command
 from battle.exceptions import (
     CommandValidationError,
-    JointSkillCancelledError,
-    joint_cancelled_declarer_notice,
+    JointSkillFailedError,
 )
 from battle.objects.models import CharacterId
 
@@ -79,8 +78,8 @@ def mark_keyword_used_if_needed(
 
 
 @dataclass(frozen=True)
-class JointCancelNotice:
-    """합동 스킬이 짝의 선언에서 취소됐을 때 먼저 선언한 사람에게 보낼 답글."""
+class JointFailNotice:
+    """합동 스킬이 짝의 선언에서 실패했을 때 먼저 선언한 사람에게 보낼 답글."""
 
     post_id: str
     acct: str
@@ -201,8 +200,8 @@ def handle_character_command(
             )
         return reply_text, calc_text, battle_log
     except CommandValidationError as e:
-        if isinstance(e, JointSkillCancelledError):
-            _queue_joint_cancel_notice(state, session, e)
+        if isinstance(e, JointSkillFailedError):
+            _queue_joint_fail_notice(state, session, e)
         battle_log = BattleCommandLog(
             field_id=field_id,
             round_n=round_n,
@@ -215,12 +214,13 @@ def handle_character_command(
         return f"◊ {e}", "", battle_log
 
 
-def _queue_joint_cancel_notice(
-    state: "BotState", session: "BattleSession", error: JointSkillCancelledError
+def _queue_joint_fail_notice(
+    state: "BotState", session: "BattleSession", error: JointSkillFailedError
 ) -> None:
     """먼저 선언한 게시물을 알 때만 답글을 남긴다. 재기동 전 대기처럼 게시물을
     모르면 짝에게 간 오류 답글이 유일한 안내다."""
-    if error.declarer_post_id is None:
+    notice = error.declarer_notice()
+    if error.declarer_post_id is None or notice is None:
         return
     declarer_acct = next(
         (
@@ -232,10 +232,6 @@ def _queue_joint_cancel_notice(
     )
     if declarer_acct is None:
         return
-    session.joint_cancel_notices.append(
-        JointCancelNotice(
-            error.declarer_post_id,
-            declarer_acct,
-            f"◊ {joint_cancelled_declarer_notice(error)}",
-        )
+    session.joint_fail_notices.append(
+        JointFailNotice(error.declarer_post_id, declarer_acct, f"◊ {notice}")
     )

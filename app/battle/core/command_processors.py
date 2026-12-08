@@ -21,18 +21,18 @@ from battle.core.commands.models import (
     CommandProcessResult,
 )
 from battle.core.joint_skill import (
-    cancel_joint_pending,
     check_joint_range,
     PendingJointSkill,
     joint_fired_entry,
     joint_partner_of,
     joint_waiting_entry,
+    settle_joint_failure,
     validate_joint_part,
 )
 from battle.core.taunt_redirect import assign_taunt_redirects
 from battle.exceptions import (
     CommandValidationError,
-    JointSkillCancelledError,
+    JointSkillFailedError,
     error_attack_position_too_far,
     error_character_already_on_field,
     error_character_is_defeated,
@@ -122,8 +122,8 @@ def process_ally_command(
 ) -> CommandProcessResult:
     try:
         maybe_expanded_parts, needed_cost = try_expansion_if_valid(context, command)
-    except JointSkillCancelledError as error:
-        cancel_joint_pending(context, error)
+    except JointSkillFailedError as error:
+        settle_joint_failure(context, error)
         raise
     if not maybe_expanded_parts:
         return CommandProcessResult(original_command=command, part_results=[])
@@ -189,7 +189,6 @@ def _commit_joint_declarations(
                 skill_id,
                 command.user_id,
                 tuple(part.targets),
-                cost=get_total_cost([part], command.user_id, context),
                 source_post_id=command.source_post_id,
             )
             entry = joint_waiting_entry(skill_id, command.user_id)
@@ -527,16 +526,13 @@ def try_expansion_if_valid(
             assert original_part.skill_id is not None
             pending = joint_partner_of(context, original_part.skill_id, command.user_id)
             if pending is not None:
-                partner_columns = columns_for_span(user_pos, user.span)
                 check_joint_range(
                     context,
                     pending,
                     command.user_id,
-                    lambda char_id: (
-                        partner_columns
-                        if char_id == command.user_id
-                        else target_columns(char_id)
-                    ),
+                    columns_for_span(user_pos, user.span),
+                    target_columns,
+                    get_total_cost([original_part], command.user_id, context),
                 )
 
         # 돌진 거리는 이동 전 위치에서 착지 열까지로 본다. 아래 대미지 검증은
