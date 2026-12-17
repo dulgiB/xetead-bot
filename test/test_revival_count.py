@@ -4,6 +4,7 @@
 읽어 아래 세 가지에만 반영한다 — 받는 대미지 증가, 턴당 코스트, 이동 코스트.
 """
 
+import pytest
 from battle.core.battlefield_context import BattlefieldContext
 from battle.core.command_processors import process_ally_command
 from battle.core.commands.parser import parse_character_command
@@ -18,6 +19,8 @@ from battle.objects.extensions import get_total_cost
 from battle.objects.models import CharacterId
 from battle.objects.skill.effects import SkillEffectDamage
 from battle.objects.skill.models import SkillData
+from battle.practice.context import PracticeBattlefieldContext
+from battle.practice.define import PracticeBattleMode, SideType
 from helpers import get_test_preset
 
 _ATTACKER = CharacterId("Bearer")
@@ -131,3 +134,43 @@ def test_move_cost_unchanged_below_threshold():
     command = parse_character_command(_ATTACKER, "[이동/5 - 이동/6]", context)
     assert command is not None
     assert get_total_cost(command.parts, _ATTACKER, context) == 2
+
+
+# ── 대련 부활 페널티 감경 ────────────────────────────────────────────────────
+
+
+def _practice_revival_damage(mode: PracticeBattleMode, target_revival: int) -> int:
+    context = PracticeBattlefieldContext(
+        buff_dict={}, skill_dict={"Cost2Skill": _damage_skill()}, mode=mode
+    )
+    context.add_character(
+        get_test_preset(_ATTACKER.name, skill_1_id="Cost2Skill"),
+        SideType.SIDE_1,
+        BattlefieldColumnIndex(3),
+    )
+    context.add_character(
+        get_test_preset(_TARGET.name, revival_count=target_revival),
+        SideType.SIDE_2,
+        BattlefieldColumnIndex(3),
+    )
+    hp_before = context.characters[_TARGET].status.curr_hp
+    _run(context, f"[Cost2Skill/{_TARGET.name}]")
+    return hp_before - context.characters[_TARGET].status.curr_hp
+
+
+def test_practice_halves_revival_penalty():
+    """대련에서는 부활 페널티가 절반(회당 +5%)만 붙는다."""
+    assert _practice_revival_damage(PracticeBattleMode.PRACTICE, 2) == 33  # 30 × 1.1
+    assert _practice_revival_damage(PracticeBattleMode.PRACTICE, 3) == 34  # 30 × 1.15
+
+
+def test_practice_without_revival_is_unaffected():
+    assert _practice_revival_damage(PracticeBattleMode.PRACTICE, 0) == _FIXED_DAMAGE
+
+
+@pytest.mark.parametrize(
+    "mode", [PracticeBattleMode.DUEL, PracticeBattleMode.INVESTIGATION]
+)
+def test_duel_and_investigation_keep_full_revival_penalty(mode: PracticeBattleMode):
+    """결투와 상시전투는 본 전투와 같이 페널티를 전부 받는다."""
+    assert _practice_revival_damage(mode, 2) == 36  # 30 × 1.2

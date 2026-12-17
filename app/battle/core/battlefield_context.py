@@ -1085,12 +1085,17 @@ class BattlefieldContext:
         return self.field_effects.remove(passive_skill_id)
 
     @property
+    def revival_penalty_percent(self) -> int:
+        """부활 페널티(받는 대미지 증가)를 몇 퍼센트만큼 적용하는지."""
+        return 100
+
+    @property
     def allow_keyword_boost(self) -> bool:
         """이 전장에서 키워드 보정("+" 접미사) 커맨드를 쓸 수 있는지 여부.
 
         키워드 보정은 체력 20을 실제로 소모하고 "이번 진행에 사용함"을 캐릭터
-        시트에 영구 기록하는, 되돌릴 수 없는 자원 소비다. 대련은 체력이
-        절반인 임시 캐릭터로 진행하고 체력 변동을 시트에 반영하지도 않으므로
+        시트에 영구 기록하는, 되돌릴 수 없는 자원 소비다. 대련은 임시
+        체력으로 진행하고 체력 변동을 시트에 반영하지도 않으므로
         그런 소비를 걸 수 없다(PracticeBattlefieldContext 참고).
         """
         return True

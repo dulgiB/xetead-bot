@@ -915,7 +915,7 @@ admin을 "시스템"이라 적는 것은 게임 안에서 admin의 행동을 부
 
 | 효과                 | 위치                                                                 |
 |--------------------|--------------------------------------------------------------------|
-| 받는 대미지 +10%/회      | `CombatStats.revival_penalty` → `command_calculator._process_damage()`가 `m_res` 바로 옆에서 `received_modifiers`에 합류 |
+| 받는 대미지 +10%/회      | `CombatStats.revival_penalty` → `command_calculator._process_damage()`가 `m_res` 바로 옆에서 `received_modifiers`에 합류. 전장의 `revival_penalty_percent`(대련만 50)를 곱한다 |
 | 턴당 코스트 +1 (4회 이상)  | `CombatStats[COST_PER_TURN]`이 읽을 때마다 반영 (`on_start_round()`가 매 라운드 이 값으로 회복하므로 하한 변동은 다음 라운드부터) |
 | 이동 코스트 +1 (4회 이상)  | `extensions.get_total_cost()`가 이동 파트마다 `extra_move_cost`를 얹는다     |
 
@@ -967,8 +967,8 @@ admin을 "시스템"이라 적는 것은 게임 안에서 admin의 행동을 부
   방어선이 아니다 — `daily_quest_date`가 무사한 진짜 이유도 그 컬럼 타입이
   `TEXT`이기 때문이다.
 - **대련 제외**: `BattlefieldContext.allow_keyword_boost`를
-  `PracticeBattlefieldContext`가 대련에서만 `False`로 덮는다 — 대련은 체력
-  절반인 임시 캐릭터로 진행하고 체력 변동을 시트에 반영하지 않아, 되돌릴 수
+  `PracticeBattlefieldContext`가 대련에서만 `False`로 덮는다 — 대련은 임시
+  체력으로 진행하고 체력 변동을 시트에 반영하지 않아, 되돌릴 수
   없는 자원 소비를 걸 수 없기 때문이다(`allow_item_usage`와 같은 패턴).
   **결투와 상시전투는 허용된다** — 결투는 대가를 임시 체력이 아니라 시트의
   실제 체력에서 따로 빼고(아래 "결투" 참고), 상시전투는 아군이 애초에 실제
@@ -1020,11 +1020,12 @@ DM으로 경고한다. 전투를 세우지는 않는다 — 잘못 설정된 스
 
 | | 대련 | 결투 | 상시전투 |
 |---|---|---|---|
-| 체력 | 임시 `max_hp // 2` | 임시 `max_hp` | 양 진영 시트 체력 그대로(변동을 시트에 반영) |
+| 체력 | 임시 `max_hp * 80 // 100` | 임시 `max_hp` | 양 진영 시트 체력 그대로(변동을 시트에 반영) |
 | 라운드 상한 | `max(3, 인원+1)` | 없음(`round_limit=None`) | 없음(`round_limit=None`) |
 | 0 체력 자동 탈락 | 없음(`is_duel`) | 없음(`is_duel`) | 적군만 |
 | 아이템 | ✗ | ✗ | ✗ |
 | 키워드 보정 | ✗ | ✓ (실제 체력 소모) | ✓ (실제 체력 소모) |
+| 부활 페널티(받는 대미지) | 절반(`revival_penalty_percent`) | 전부 | 전부 |
 | 종료 시 실제 체력 정산 | 없음 | 전원 −(받은 임시 체력 피해 // 2) | 없음 |
 
 ### 상시전투는 실제 체력으로 싸운다

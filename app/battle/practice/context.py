@@ -14,7 +14,12 @@ from battle.objects.item.models import ItemData
 from battle.objects.models import CharacterId
 from battle.objects.passive_skill.models import PassiveSkillData
 from battle.objects.skill.models import SkillData
-from battle.practice.define import PracticeBattleMode, SideType
+from battle.practice.define import (
+    PRACTICE_REVIVAL_PENALTY_PERCENT,
+    PRACTICE_TEMP_HP_PERCENT,
+    PracticeBattleMode,
+    SideType,
+)
 
 # 내부는 상위 클래스와 같은 FactionType으로 동작하고, 외부 API에서만
 # SideType을 노출한다.
@@ -41,7 +46,7 @@ class PersistentHp:
 class PracticeBattlefieldContext(BattlefieldContext):
     """
     대련/상시전투/결투 전용 전장 컨텍스트.
-    - 대련은 실제 max_hp의 절반, 결투는 max_hp 그대로인 임시 체력으로 싸운다.
+    - 대련은 실제 max_hp의 PRACTICE_TEMP_HP_PERCENT%, 결투는 max_hp 그대로인 임시 체력으로 싸운다.
       상시전투는 본 전투처럼 양 진영 모두 시트의 실제 체력을 그대로 쓴다
       (`PracticeBattleMode.uses_sheet_hp`).
     - 아군/적군 구분 대신 SIDE_1/SIDE_2를 사용한다 (내부적으로는 ALLY/ENEMY에 매핑).
@@ -107,6 +112,12 @@ class PracticeBattlefieldContext(BattlefieldContext):
         애초에 실제 체력으로 싸운다."""
         return self.mode.stakes_sheet_hp
 
+    @property
+    def revival_penalty_percent(self) -> int:
+        if self.mode == PracticeBattleMode.PRACTICE:
+            return PRACTICE_REVIVAL_PENALTY_PERCENT
+        return super().revival_penalty_percent
+
     def keyword_cost_hp(self, character: CombatCharacter) -> int:
         if self.mode != PracticeBattleMode.DUEL:
             return super().keyword_cost_hp(character)
@@ -148,7 +159,11 @@ class PracticeBattlefieldContext(BattlefieldContext):
         if self.mode.uses_sheet_hp:
             practice_data = data
         else:
-            practice_hp = data.max_hp if self.mode.uses_full_hp else data.max_hp // 2
+            practice_hp = (
+                data.max_hp
+                if self.mode.uses_full_hp
+                else data.max_hp * PRACTICE_TEMP_HP_PERCENT // 100
+            )
             practice_data = dataclasses.replace(
                 data, max_hp=practice_hp, curr_hp=practice_hp
             )
