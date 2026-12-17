@@ -15,6 +15,7 @@ from battle.objects.models import CharacterId
 from battle.objects.passive_skill.models import PassiveSkillData
 from battle.objects.skill.models import SkillData
 from battle.practice.define import (
+    PRACTICE_REVIVAL_PENALTY_PERCENT,
     PRACTICE_TEMP_HP_PERCENT,
     PracticeBattleMode,
     SideType,
@@ -110,6 +111,12 @@ class PracticeBattlefieldContext(BattlefieldContext):
         대가를 시트의 실제 체력에서 따로 빼고(`pay_keyword_cost_hp()`), 상시전투는
         애초에 실제 체력으로 싸운다."""
         return self.mode.stakes_sheet_hp
+
+    @property
+    def revival_penalty_percent(self) -> int:
+        if self.mode == PracticeBattleMode.PRACTICE:
+            return PRACTICE_REVIVAL_PENALTY_PERCENT
+        return super().revival_penalty_percent
 
     def keyword_cost_hp(self, character: CombatCharacter) -> int:
         if self.mode != PracticeBattleMode.DUEL:

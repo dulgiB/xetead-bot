@@ -1085,6 +1085,11 @@ class BattlefieldContext:
         return self.field_effects.remove(passive_skill_id)
 
     @property
+    def revival_penalty_percent(self) -> int:
+        """부활 페널티(받는 대미지 증가)를 몇 퍼센트만큼 적용하는지."""
+        return 100
+
+    @property
     def allow_keyword_boost(self) -> bool:
         """이 전장에서 키워드 보정("+" 접미사) 커맨드를 쓸 수 있는지 여부.
 

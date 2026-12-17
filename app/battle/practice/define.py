@@ -10,6 +10,10 @@ DUEL_SETTLEMENT_DAMAGE_PERCENT = 50
 # 대련의 임시 체력은 최대 체력의 이 백분율(내림)이다.
 PRACTICE_TEMP_HP_PERCENT = 80
 
+# 대련에서는 부활 페널티(받는 대미지 증가)를 이 백분율만큼만 받는다. 결투와
+# 상시전투는 본 전투와 같이 전부 받는다.
+PRACTICE_REVIVAL_PENALTY_PERCENT = 50
+
 
 class SideType(str, Enum):
     SIDE_1 = "1팀"

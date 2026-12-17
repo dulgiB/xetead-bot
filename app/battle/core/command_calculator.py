@@ -856,6 +856,12 @@ class CommandPartCalculator:
             # 대미지에도 적용된다.
             revival_penalty = target.status.revival_penalty
             if revival_penalty is not None:
+                penalty_percent = self.context.revival_penalty_percent
+                if penalty_percent != 100:
+                    revival_penalty = replace(
+                        revival_penalty,
+                        value=revival_penalty.value * penalty_percent / 100,
+                    )
                 damage_calc.received_modifiers.append(revival_penalty)
 
             if damage_calc.base.scales_with_target_hp_ratio:

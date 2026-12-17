@@ -915,7 +915,7 @@ admin을 "시스템"이라 적는 것은 게임 안에서 admin의 행동을 부
 
 | 효과                 | 위치                                                                 |
 |--------------------|--------------------------------------------------------------------|
-| 받는 대미지 +10%/회      | `CombatStats.revival_penalty` → `command_calculator._process_damage()`가 `m_res` 바로 옆에서 `received_modifiers`에 합류 |
+| 받는 대미지 +10%/회      | `CombatStats.revival_penalty` → `command_calculator._process_damage()`가 `m_res` 바로 옆에서 `received_modifiers`에 합류. 전장의 `revival_penalty_percent`(대련만 50)를 곱한다 |
 | 턴당 코스트 +1 (4회 이상)  | `CombatStats[COST_PER_TURN]`이 읽을 때마다 반영 (`on_start_round()`가 매 라운드 이 값으로 회복하므로 하한 변동은 다음 라운드부터) |
 | 이동 코스트 +1 (4회 이상)  | `extensions.get_total_cost()`가 이동 파트마다 `extra_move_cost`를 얹는다     |
 
@@ -1025,6 +1025,7 @@ DM으로 경고한다. 전투를 세우지는 않는다 — 잘못 설정된 스
 | 0 체력 자동 탈락 | 없음(`is_duel`) | 없음(`is_duel`) | 적군만 |
 | 아이템 | ✗ | ✗ | ✗ |
 | 키워드 보정 | ✗ | ✓ (실제 체력 소모) | ✓ (실제 체력 소모) |
+| 부활 페널티(받는 대미지) | 절반(`revival_penalty_percent`) | 전부 | 전부 |
 | 종료 시 실제 체력 정산 | 없음 | 전원 −(받은 임시 체력 피해 // 2) | 없음 |
 
 ### 상시전투는 실제 체력으로 싸운다
