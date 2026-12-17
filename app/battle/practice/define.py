@@ -4,9 +4,11 @@ from enum import Enum
 # 피해의 이 백분율만큼 실제 체력("캐릭터" 시트의 체력)을 잃는다. 결투는 최대
 # 체력 그대로 싸우므로, 전멸한 쪽은 최대 체력의 절반을 잃는다.
 #
-# 깎는 양은 내림한다 — 절반 계산을 `max_hp // 2`로 두는 다른 지점
-# (PracticeBattleMode.uses_full_hp가 아닌 임시 체력 등)과 같은 기준이다.
+# 깎는 양은 내림한다 — 대련 임시 체력(PRACTICE_TEMP_HP_PERCENT)과 같은 기준이다.
 DUEL_SETTLEMENT_DAMAGE_PERCENT = 50
+
+# 대련의 임시 체력은 최대 체력의 이 백분율(내림)이다.
+PRACTICE_TEMP_HP_PERCENT = 80
 
 
 class SideType(str, Enum):
@@ -30,7 +32,7 @@ class PracticeBattleMode(str, Enum):
 
     @property
     def uses_full_hp(self) -> bool:
-        """임시 체력을 최대 체력 그대로 쓰는지(False면 절반)."""
+        """임시 체력을 최대 체력 그대로 쓰는지(False면 PRACTICE_TEMP_HP_PERCENT)."""
         return self == PracticeBattleMode.DUEL
 
     @property

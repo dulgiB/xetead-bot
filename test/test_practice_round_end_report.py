@@ -138,7 +138,7 @@ def test_round_end_processing_is_shown_in_the_next_round_post():
     assert game_post is not None
     assert "라운드 종료 처리" in game_post
     assert "Adversary" in game_post
-    assert ctx.characters[CharacterId("Adversary")].status.curr_hp == 50 - 7
+    assert ctx.characters[CharacterId("Adversary")].status.curr_hp == 80 - 7
 
 
 def test_round_is_not_closed_when_a_side_is_knocked_out_in_the_first_phase():
@@ -206,7 +206,7 @@ def test_battle_end_processing_runs_when_both_sides_survive():
 
     assert game_post is not None
     assert "전투 종료 처리" in game_post
-    assert ctx.characters[holder].status.curr_hp == 50 - 3 * 5
+    assert ctx.characters[holder].status.curr_hp == 80 - 3 * 5
 
 
 def test_investigation_applies_battle_end_even_when_a_side_is_wiped():

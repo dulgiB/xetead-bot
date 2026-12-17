@@ -1,7 +1,7 @@
 """결투([결투]) 전용 규칙 테스트.
 
 결투는 대련과 진행이 같고 세 가지만 다르다:
-  1. 임시 체력이 최대 체력의 절반이 아니라 최대 체력 그대로다.
+  1. 임시 체력이 대련처럼 최대 체력의 일부가 아니라 최대 체력 그대로다.
   2. 라운드 상한이 없다 — 한쪽이 전멸할 때까지 계속된다.
   3. 패배한 팀은 임시 체력이 아니라 시트의 실제 체력을 최대 체력의 50% 잃는다.
 그리고 그 대가 구조 덕에 키워드 보정만은 허용된다(실제 체력에서 빠진다).
@@ -25,6 +25,7 @@ from battle.exceptions import CommandValidationError  # noqa: E402
 from battle.objects.define import (  # noqa: E402
     KEYWORD_BOOST_HP_COST,
     BattlefieldColumnIndex,
+    CombatStatType,
     ValueSourceType,
     ValueType,
 )
@@ -167,15 +168,20 @@ def test_duel_places_characters_with_full_max_hp():
     assert ctx.characters[_A].status.curr_hp == 100
 
 
-def test_practice_still_halves_max_hp():
+def test_practice_uses_80_percent_of_max_hp_rounded_down():
     ctx = PracticeBattlefieldContext(
         buff_dict={}, skill_dict={}, mode=PracticeBattleMode.PRACTICE
     )
     ctx.add_character(
         get_test_preset(_A.name, max_hp=100), SideType.SIDE_1, BattlefieldColumnIndex(0)
     )
+    ctx.add_character(
+        get_test_preset(_B.name, max_hp=95), SideType.SIDE_2, BattlefieldColumnIndex(0)
+    )
 
-    assert ctx.characters[_A].status.curr_hp == 50
+    assert ctx.characters[_A].status.curr_hp == 80
+    assert ctx.characters[_A].status[CombatStatType.MAX_HP] == 80
+    assert ctx.characters[_B].status.curr_hp == 76  # 95 × 0.8 = 76
 
 
 def test_duel_tracks_sheet_hp_separately_from_battle_hp():

@@ -2589,17 +2589,17 @@ def test_practice_battle_end_applies_hooks_before_computing_winner_and_shows_cal
         max_stack=20,
     )
     ctx = PracticeBattlefieldContext(buff_dict={"잔여 대가": curse_buff}, skill_dict={})
-    # PracticeBattlefieldContext.add_character()는 curr_hp를 항상
-    # max_hp // 2로 초기화하므로(initial_hp는 무시됨), A/B 모두 시작
-    # 시점엔 정확히 50%로 동률이다.
+    # PracticeBattlefieldContext.add_character()는 대련의 curr_hp를 항상
+    # 최대 체력의 PRACTICE_TEMP_HP_PERCENT%로 초기화하므로(initial_hp는
+    # 무시됨), A/B 모두 시작 시점엔 같은 비율로 동률이다.
     ctx.add_character(
         get_test_preset("A", max_hp=100), SideType.SIDE_1, BattlefieldColumnIndex(0)
     )
     ctx.add_character(
         get_test_preset("B", max_hp=100), SideType.SIDE_2, BattlefieldColumnIndex(0)
     )
-    # 잔여 대가 5스택 × 3 = 15 감소. A만 이 훅으로 50 → 35(35%)까지 깎여
-    # B(50%)보다 열세가 되므로, 승자 계산이 반드시 이 훅 이후에 일어나야
+    # 잔여 대가 5스택 × 3 = 15 감소. A만 이 훅으로 80 → 65(65%)까지 깎여
+    # B(80%)보다 열세가 되므로, 승자 계산이 반드시 이 훅 이후에 일어나야
     # B(2팀)가 승리로 나온다.
     ctx.buff_container.add(
         BuffAddData(
@@ -2635,7 +2635,7 @@ def test_practice_battle_end_applies_hooks_before_computing_winner_and_shows_cal
     _, _, game_post, _, _ = _handle_practice_command(second_acct, "[이동/2]", state, ps)
 
     assert "종료" in game_post
-    assert ctx.characters[CharacterId("A")].status.curr_hp == 35
+    assert ctx.characters[CharacterId("A")].status.curr_hp == 65
     assert "승자: 2팀 (B)" in game_post
     assert "**【전투 종료 처리】**" in game_post
     assert "→" in game_post
