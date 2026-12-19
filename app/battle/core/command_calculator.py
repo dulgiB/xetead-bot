@@ -329,6 +329,11 @@ class CommandPartCalculator:
         # 배율을 못 받는다 — 수정자는 effect마다 다시 얹되 중복은 여기서 막는다.
         self._pure_modifiers_applied: set[tuple[int, CharacterId]] = set()
 
+        # 이번 파트에서 지속 횟수를 다 쓴 버프. 파트가 끝날 때 걷는다 — 바로
+        # 걷으면 같은 타격을 이루는 뒤 effect(돌진의 경로 광역 등)가 그 버프의
+        # 배율을 못 받는다.
+        self._count_finished_buffs: list[BuffBase] = []
+
         # 제3자 반응형 훅(ALLY_DAMAGED / ALLY_IN_RANGE_DAMAGED /
         # ALLY_IN_RANGE_ATTACKED)을 이미 발동시킨 (공격자, 대상) 쌍.
         # ON_ATTACK/ON_HIT와 같은 "한 번의 타격" 기준이다.
@@ -440,6 +445,19 @@ class CommandPartCalculator:
                 self._process_move(i)
                 self._consume_stacks_and_process_damage(i)
                 self._process_heal(i)
+
+        self._remove_count_finished_buffs()
+
+    def _remove_count_finished_buffs(self: "CommandPartCalculator") -> None:
+        container = self.context.buff_container
+        for buff in self._count_finished_buffs:
+            # 같은 파트에서 다시 걸려 지속시간이 갱신됐으면 남긴다.
+            still_held = any(
+                held is buff for held in container.get_buffs_by(buff.applied_to, None)
+            )
+            if still_held and buff.duration.finished:
+                container.remove(buff.uid)
+        self._count_finished_buffs.clear()
 
     def _process_field_effect_ops(
         self: "CommandPartCalculator", effect_seq_number: int
@@ -1120,7 +1138,7 @@ class CommandPartCalculator:
             for buff in applied_buffs:
                 buff.duration.deduct_count(deduct_condition)
                 if buff.duration.finished:
-                    self.context.buff_container.remove(buff.uid)
+                    self._count_finished_buffs.append(buff)
 
 
 def _damage_calcs_for_target(
