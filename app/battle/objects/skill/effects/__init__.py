@@ -23,6 +23,10 @@ from .effect_damage import (  # noqa: F401
     SkillEffectDamageByTargetHpRatio,
     SkillEffectDamageReverse,
 )
+from .effect_damage_by_holder_buff import (  # noqa: F401
+    SkillEffectDamageAndAddHolderBuff,
+    SkillEffectDamageAndConsumeHolderBuff,
+)
 from .effect_damage_by_debuff_stack_tier import (  # noqa: F401
     SkillEffectDamageByDebuffStackTier,
 )

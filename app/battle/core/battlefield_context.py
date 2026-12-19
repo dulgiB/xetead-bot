@@ -143,6 +143,11 @@ class BattlefieldContext:
         # 읽는다 — `[밀어내기/대상 - 돌진/대상]`의 돌진이 밀려난 열로 들어가야
         # 한다. 전개가 끝나면 비운다(command_expanders).
         self.expansion_positions: dict[CharacterId, BattlefieldColumnIndex] = {}
+        # 같은 커맨드의 앞 파트가 부여(True)하거나 걷은(False) 비적층 버프.
+        # `[스킬 - 스킬]`의 뒤 파트가 앞 파트가 건 버프를 보고 분기해야 하는데,
+        # 버프는 처리 단계에서야 붙는다. projected_has_buff()가 읽고, 전개가
+        # 끝나면 비운다(command_expanders).
+        self.expansion_buffs: dict[tuple[CharacterId, str], bool] = {}
         # 지금 전개 중인 커맨드가 에너미 POST 정산의 재전개인지. 선언 때 검증을
         # 마친 입력을 이동이 끝난 전장에서 다시 펼치므로, 선언 시점 위치를
         # 전제로 한 입력 검증(인접 열 등)은 건너뛴다.
@@ -997,6 +1002,14 @@ class BattlefieldContext:
         given_by: Optional[CharacterId] = None,
     ):
         return self.buff_container.get_buff(char_id, buff_id, given_by=given_by)
+
+    def projected_has_buff(self, char_id: CharacterId, buff_id: str) -> bool:
+        """커맨드 전개 중이면 같은 커맨드의 앞 파트가 건 버프까지 반영해 그
+        버프를 보유했는지(expansion_buffs)."""
+        projected = self.expansion_buffs.get((char_id, buff_id))
+        if projected is not None:
+            return projected
+        return self.buff_container.get_buff(char_id, buff_id) is not None
 
     def get_buff_stack(self, char_id: CharacterId, buff_id: str) -> int:
         buff = self.buff_container.get_buff(char_id, buff_id)

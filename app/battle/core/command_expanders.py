@@ -244,7 +244,9 @@ def _expansion_scope(
     previous_departure = context.expansion_departures.get(user_id)
     previous_positions = dict(context.expansion_positions)
     previous_resolution = context.expansion_is_resolution
+    previous_buffs = dict(context.expansion_buffs)
     context.expansion_positions.clear()
+    context.expansion_buffs.clear()
     context.expansion_is_resolution = resolution
     try:
         yield
@@ -256,6 +258,8 @@ def _expansion_scope(
             context.expansion_departures[user_id] = previous_departure
         context.expansion_positions.clear()
         context.expansion_positions.update(previous_positions)
+        context.expansion_buffs.clear()
+        context.expansion_buffs.update(previous_buffs)
 
 
 def _track_moves(
@@ -275,6 +279,30 @@ def _track_moves(
         elif not command.is_resolution_reexpansion:
             context.expansion_positions[move_data.character_id] = move_data.to_position
     return departure
+
+
+def _track_buffs(
+    context: BattlefieldContext, part_data_list: "Iterable[CommandPartData]"
+) -> None:
+    """앞 파트가 건/걷은 비적층 버프를 뒤 파트가 보도록 남긴다. 적층형은
+    스택 일부만 걷힐 수 있어 보유 여부를 미리 정할 수 없으므로 남기지 않는다."""
+    for part_data in part_data_list:
+        for sub_data in part_data.data_per_effect:
+            if sub_data is None:
+                continue
+            for add in sub_data.buff_add_list:
+                if _is_stacking(context, add.buff_id):
+                    continue
+                context.expansion_buffs[(add.applied_to, add.buff_id)] = True
+            for remove in sub_data.buff_remove_list:
+                if _is_stacking(context, remove.buff_id):
+                    continue
+                context.expansion_buffs[(remove.applied_to, remove.buff_id)] = False
+
+
+def _is_stacking(context: BattlefieldContext, buff_id: str) -> bool:
+    data = context.get_buff_data_by_id_or_none(buff_id)
+    return data is None or data.max_stack is not None
 
 
 def _skill_rule_targets(skill: "Skill", part: CommandPart) -> list[CharacterId]:
@@ -562,5 +590,6 @@ def _expand_character_parts(
             ),
             departure,
         )
+        _track_buffs(context, parts_list[parts_before:])
 
     return parts_list

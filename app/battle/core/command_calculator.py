@@ -1293,14 +1293,20 @@ def build_log_entries(calculator: "CommandPartCalculator") -> list[BattleLogEntr
             # 스택이 0이 된 버프는 이미 제거됐으므로 다시 조회할 수 없다 —
             # 차감 시점에 기록해 둔 잔여 스택을 쓴다.
             final_stack = remove_calc.remaining_stack or 0
+            removed_data = context.get_buff_data_by_id_or_none(remove_calc.base.buff_id)
+            if removed_data is not None and removed_data.max_stack is None:
+                # 스택이 없는 버프는 "×1 → 최종 0"이 아니라 그냥 걷힌 것이다.
+                remove_result = f"[{remove_calc.base.buff_id}] 소모"
+            else:
+                remove_result = (
+                    f"[{remove_calc.base.buff_id}]×{remove_calc.result_value} 소모"
+                    f" → 최종 {final_stack}"
+                )
             entries.append(
                 BattleLogEntry(
                     target_name=remove_calc.base.applied_to.name,
                     kind=BattleLogEntryKind.BUFF_REMOVE,
-                    result=(
-                        f"[{remove_calc.base.buff_id}]×{remove_calc.result_value} 소모"
-                        f" → 최종 {final_stack}"
-                    ),
+                    result=remove_result,
                     buff_id=remove_calc.base.buff_id,
                     stack_delta=remove_calc.result_value,
                 )
