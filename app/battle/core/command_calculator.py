@@ -42,6 +42,7 @@ from battle.objects.models import (
     IntValueModifier,
     MoveData,
     SummonData,
+    ValueModifierBase,
     ValueWithModifiers,
 )
 from battle.objects.skill.define import SkillValueType
@@ -881,31 +882,10 @@ class CommandPartCalculator:
         ):
             if not self._is_live_damage_calc(self.context, damage_calc):
                 continue
-            # 공격자가 필드 효과나 시스템이면 전장에 없다. 속성을 정해 오지
-            # 않은 항목(시스템이 건 지속 대미지 등)은 필드 대미지와 같이 물리다.
-            attacker = self.context.characters.get(damage_calc.base.attacker_id)
             target = self.context.characters[damage_calc.base.target_id]
-
-            if damage_calc.base.is_magic_attack is not None:
-                is_magic_attack = damage_calc.base.is_magic_attack
-            elif attacker is not None:
-                is_magic_attack = attacker.status.is_magic_attacker
-            else:
-                is_magic_attack = False
-            if is_magic_attack:
-                damage_calc.received_modifiers.append(target.status.m_res)
-
-            # 버프가 아니라 캐릭터에 상시로 붙는 게임 메커니즘이므로 FIXED
-            # 대미지에도 적용된다.
-            revival_penalty = target.status.revival_penalty
-            if revival_penalty is not None:
-                penalty_percent = self.context.revival_penalty_percent
-                if penalty_percent != 100:
-                    revival_penalty = replace(
-                        revival_penalty,
-                        value=revival_penalty.value * penalty_percent / 100,
-                    )
-                damage_calc.received_modifiers.append(revival_penalty)
+            damage_calc.received_modifiers.extend(
+                self.target_stat_modifiers(damage_calc)
+            )
 
             if damage_calc.base.scales_with_target_hp_ratio:
                 damage_calc.base = replace(
@@ -939,6 +919,39 @@ class CommandPartCalculator:
             self.context.attacked_this_round.add(
                 (damage_calc.base.attacker_id, damage_calc.base.target_id)
             )
+
+    def target_stat_modifiers(
+        self: "CommandPartCalculator", damage_calc: "DamageCalculateData"
+    ) -> list[ValueModifierBase]:
+        """버프가 아니라 대상 캐릭터에 상시로 붙는 받는 쪽 수정자(마법 저항,
+        부활 페널티). 버프 이벤트가 끝난 뒤 대미지를 적용하는 시점에 얹는다."""
+        # 공격자가 필드 효과나 시스템이면 전장에 없다. 속성을 정해 오지
+        # 않은 항목(시스템이 건 지속 대미지 등)은 필드 대미지와 같이 물리다.
+        attacker = self.context.characters.get(damage_calc.base.attacker_id)
+        target = self.context.characters[damage_calc.base.target_id]
+        modifiers: list[ValueModifierBase] = []
+
+        if damage_calc.base.is_magic_attack is not None:
+            is_magic_attack = damage_calc.base.is_magic_attack
+        elif attacker is not None:
+            is_magic_attack = attacker.status.is_magic_attacker
+        else:
+            is_magic_attack = False
+        if is_magic_attack:
+            modifiers.append(target.status.m_res)
+
+        # 버프가 아니라 캐릭터에 상시로 붙는 게임 메커니즘이므로 FIXED
+        # 대미지에도 적용된다.
+        revival_penalty = target.status.revival_penalty
+        if revival_penalty is not None:
+            penalty_percent = self.context.revival_penalty_percent
+            if penalty_percent != 100:
+                revival_penalty = replace(
+                    revival_penalty,
+                    value=revival_penalty.value * penalty_percent / 100,
+                )
+            modifiers.append(revival_penalty)
+        return modifiers
 
     @staticmethod
     def _is_live_heal_calc(

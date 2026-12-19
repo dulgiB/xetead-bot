@@ -40,15 +40,19 @@ class ReflectEvent(BuffEvent):
         if not to_nullify:
             return
 
-        # 반사량은 공격자의 굴림 + 주는 대미지 버프만 반영한 고정값이다 —
-        # 양쪽의 "받는 대미지" 버프는 어느 쪽도 반영하지 않는다.
+        # 반사량은 무효화한 대미지, 즉 받는 쪽 증감까지 반영해 원래 들어갔을
+        # 양이 기준인 고정값이다. 되돌아간 대미지에 공격자의 받는 대미지 증감을
+        # 다시 얹으면 같은 공격에 양쪽 배율이 두 번씩 걸려 읽을 수 없게 된다.
         reflected: list[DamageCalculateData] = []
         for damage_calc in to_nullify:
             attacker_id = damage_calc.base.attacker_id
             if attacker_id not in calculator.context.characters:
                 continue
             value_with_modifiers = ValueWithModifiers(
-                damage_calc.base.value, damage_calc.given_modifiers, []
+                damage_calc.base.value,
+                damage_calc.given_modifiers,
+                damage_calc.received_modifiers
+                + calculator.target_stat_modifiers(damage_calc),
             )
             base_value = value_with_modifiers.get_value(
                 calculator, attacker_id, holder, effect_seq_number
@@ -56,7 +60,7 @@ class ReflectEvent(BuffEvent):
             reflect_value = math.floor(base_value * self.reflect_percent / 100)
             # 원래 계산식에 "× 반사 계수"를 덧붙여 반사량의 유래를 보여준다.
             # 고정 대미지 등으로 계산식이 없으면 최종 수치만 남긴다.
-            given_calc_display = value_with_modifiers.format_calculation() or str(
+            nullified_display = value_with_modifiers.format_calculation() or str(
                 base_value
             )
             reflected.append(
@@ -65,16 +69,17 @@ class ReflectEvent(BuffEvent):
                         attacker_id=holder,
                         target_id=attacker_id,
                         value=BaseValueIndicator(
-                            value_source=ValueSourceType.FIXED, value=reflect_value
+                            value_source=ValueSourceType.FIXED,
+                            value=reflect_value,
                         ),
                         triggers_received_damage_passives=False,
                         source_label=f"{self.buff_label}: {holder.name}",
                     ),
                     roll_display=(
-                        f"{given_calc_display} × "
+                        f"{nullified_display} × "
                         f"{self.reflect_percent / 100:g}[반사 계수]"
                     ),
-                )
+                ),
             )
 
         for damage_calc in to_nullify:
