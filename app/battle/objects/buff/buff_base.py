@@ -269,6 +269,11 @@ class BuffBase(abc.ABC):
     def get_sacrifice_override(self) -> Optional[CharacterId]:
         return None
 
+    def round_start_conversion(self) -> Optional[str]:
+        """라운드가 시작될 때 이 버프를 걷고 대신 걸 버프 id. None이면 그대로
+        둔다(BuffContainer.on_round_start())."""
+        return None
+
     def on_added(self, context: "BattlefieldContext") -> None:
         """BuffContainer에 새 인스턴스로 등록된 직후 호출된다(재부여로 기존
         인스턴스가 갱신될 때는 부르지 않는다). 걸려 있는 동안 CombatStats에

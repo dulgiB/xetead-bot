@@ -257,6 +257,25 @@ ENEMY_PRE_ACTION  →  ALLY_ACTION  →  ENEMY_POST_ACTION  →  BUFF_UPDATE_AND
   밀어내기가 두 번 반영된다). 선언 시점 위치를 전제로 한 입력 검증도
   `BattlefieldContext.expansion_is_resolution`을 보고 건너뛴다 — 인접 열로
   옮기는 스킬은 재전개 때 대상이 이미 그 열에 있어 "점유 열 지정"으로 보인다.
+- **버프**도 같은 문제가 있다. 앞 파트가 건 버프는 처리 단계에서야 붙으므로,
+  보유 여부로 갈리는 효과(`SkillEffectDamageAndAddHolderBuff`/
+  `SkillEffectDamageAndConsumeHolderBuff`)는 `BattlefieldContext.projected_has_buff()`로
+  읽는다(`expansion_buffs`, `command_expanders._track_buffs()`). 스택 일부만
+  걷힐 수 있는 적층형은 보유 여부를 미리 정할 수 없어 남기지 않는다.
+
+### 이동 체력 대가 (`MoveData.hp_cost`)
+
+`SkillEffectMoveWithHpCost`는 시전자가 옮긴 열 수만큼 체력을 치르는 이동이다.
+대가는 `CommandPartCalculator._process_move()`가 그 자리에서 깎는다 —
+대미지 파이프라인을 타면 수취인 변경·방어막·반사·부활 페널티가 끼어들고,
+커맨드가 끝난 뒤(키워드 보정 대가처럼) 깎으면 같은 파트의 대미지가 잃은 체력을
+읽는 효과(`BuffGivenDamageByLostHp`)에 그 대가를 반영하지 못한다. 답글과 시트
+반영은 키워드 보정 대가와 같은 대미지 로그 엔트리로 탄다.
+
+사전 검증(`command_processors._validate_move_hp_cost()`)은 커맨드의 대가를 다 합쳐
+현재 체력이 그 이하이면 거부한다. 키워드 보정 대가가 같은 체력에서 나가면
+(`BattlefieldContext.keyword_cost_uses_battle_hp`, 결투만 실제 체력에서 따로
+나간다) 그것까지 합친다 — 따로 보면 둘 다 통과하고 합쳐서 쓰러진다.
 
 ### 전장 경계
 
@@ -350,7 +369,15 @@ ENEMY_PRE_ACTION  →  ALLY_ACTION  →  ENEMY_POST_ACTION  →  BUFF_UPDATE_AND
 ### 지속 시간
 
 - `remaining_turns`: 라운드 종료 시 차감
-- `remaining_count`: 공격 또는 피격 시 차감 (`BuffCountDeductCondition`)
+- `remaining_count`: 공격 또는 피격 시 차감 (`BuffCountDeductCondition`).
+  횟수를 다 쓴 버프는 그 파트(`CommandPartCalculator`)의 처리가 끝날 때 걷는다
+  (`_remove_count_finished_buffs()`) — 바로 걷으면 같은 타격을 이루는 뒤
+  effect(돌진의 경로 광역 등)가 그 버프의 배율을 못 받는다. 다음 파트부터는
+  없다(`[스킬 - 공격]`의 공격은 받지 않는다).
+- `round_start_conversion()`이 버프 id를 돌려주는 버프는 라운드 시작 때 걷히고
+  같은 부여자의 그 버프로 바뀐다(`BuffContainer.on_round_start()`, "라운드 시작"
+  이벤트보다 먼저). 라운드 종료 차감이 그 전에 돌므로 바뀌기 전 버프의
+  지속시간은 2턴 이상이어야 한다.
 - 둘 다 `None`이면 패시브 (영구)
 - 적층 버프는 스택이 0이 되는 순간에도 제거된다
   (`CommandPartCalculator._process_buff_remove()`). 스택 0짜리 인스턴스를
@@ -430,6 +457,9 @@ effect를 여러 개 써서 같은 대상을 때리는 스킬에서 반격·추�
   조용히 배율을 못 받는다. 중복은 `(effect_seq_number, 보유자)`로 막는다.
 - `reactive_damage.apply_pure_damage_modifiers_to()`: 반격/추가 대미지처럼
   버프가 나중에 끼워 넣는 대미지 항목에 양쪽 배율을 반영한다.
+
+"버프_패시브"로 가져온 수정자는 패시브 래퍼(`PassiveSkillWrapperEvent`)가 이
+플래그를 안쪽 이벤트에서 그대로 따른다.
 
 "ATK 굴림/스택 수 × 계수%" 형태의 대미지 항목(반격, 스택 비례 대미지 등)을
 새로 만들 때는 `damage_factory.make_coefficient_damage_calc()`를 쓰고,

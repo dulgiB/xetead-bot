@@ -7,14 +7,11 @@ from battle.core.commands.models import BattleLogEntry
 
 if TYPE_CHECKING:
     from battle.core.battlefield_context import BattlefieldContext
-    from battle.objects.buff.buff_base import (
-        BuffAddData,
-        BuffBase,
-    )
+    from battle.objects.buff.buff_base import BuffBase
     from battle.objects.buff.buff_events import BuffEvent
     from battle.objects.buff.models import BuffData
 
-from battle.objects.buff.buff_base import BuffDurationCounter
+from battle.objects.buff.buff_base import BuffAddData, BuffDurationCounter
 from battle.objects.define import BuffApplyTiming, CombatStatType, FactionType
 from battle.objects.models import BuffUid, CharacterId
 from battle.objects.passive_skill.models import (
@@ -453,7 +450,21 @@ class BuffContainer:
         self._apply_round_events(BuffApplyTiming.ON_BATTLE_START)
 
     def on_round_start(self):
+        # 전환된 버프도 그 라운드의 "라운드 시작" 이벤트를 받도록 먼저 바꾼다.
+        self._convert_on_round_start()
         self._apply_round_events(BuffApplyTiming.ON_ROUND_START)
+
+    def _convert_on_round_start(self) -> None:
+        conversions = [
+            (buff, converted_id)
+            for buff in self._buffs
+            if (converted_id := buff.round_start_conversion()) is not None
+        ]
+        for buff, converted_id in conversions:
+            self.remove(buff.uid)
+            if buff.applied_to not in self._context.characters:
+                continue
+            self.add(BuffAddData(buff.given_by, buff.applied_to, converted_id))
 
     def on_round_end(self) -> tuple[list[BattleLogEntry], list[BuffUid]]:
         """라운드 종료 이벤트를 처리하고 지속시간을 1턴 차감한다.

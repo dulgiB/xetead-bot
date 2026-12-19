@@ -22,6 +22,7 @@ from .buff_team_damage_reduction import BuffTeamDamageReduction  # noqa: F401
 from .buff_debuff_stack_mark import BuffDebuffStackMark  # noqa: F401
 from .buff_given_and_received_damage import BuffGivenAndReceivedDamage  # noqa: F401
 from .buff_given_damage import BuffGivenDamage  # noqa: F401
+from .buff_given_damage_by_lost_hp import BuffGivenDamageByLostHp  # noqa: F401
 from .buff_given_damage_against_debuff import (  # noqa: F401
     BuffGivenDamageAgainstDebuff,
 )
@@ -42,6 +43,9 @@ from .buff_next_basic_attack_percent_of_target_max_hp import (  # noqa: F401
 )
 from .buff_no_damage import BuffNoDamage  # noqa: F401
 from .buff_no_heal import BuffNoHeal  # noqa: F401
+from .buff_received_damage_convert_on_round_start import (  # noqa: F401
+    BuffReceivedDamageConvertOnRoundStart,
+)
 from .buff_received_damage import (  # noqa: F401
     BuffReceivedDamage,
     BuffReceivedDamageMark,

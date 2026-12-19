@@ -46,6 +46,7 @@ from battle.exceptions import (
     error_keyword_requires_revival,
     error_keyword_skill_without_damage,
     error_keyword_unsupported_command,
+    error_move_hp_cost_not_enough_hp,
     error_item_does_not_exist,
     error_item_has_no_effect,
     error_item_not_usable_here,
@@ -695,7 +696,41 @@ def try_expansion_if_valid(
                 error_keyword_skill_without_damage(keyword_part.skill_id)
             )
 
+    _validate_move_hp_cost(
+        context, user, expanded_command_data_list, keyword_part is not None
+    )
+
     return expanded_command_data_list, needed_cost
+
+
+def _validate_move_hp_cost(
+    context: BattlefieldContext,
+    user: "CombatCharacter",
+    expanded: list[CommandPartData],
+    pays_keyword_cost: bool,
+) -> None:
+    """이동 체력 대가(MoveData.hp_cost)를 치르고도 체력이 남는지 본다.
+    키워드 보정 대가가 같은 체력에서 나가면 그것까지 합쳐 본다 — 따로 보면
+    둘 다 통과하고 합쳐서 쓰러진다."""
+    hp_cost = sum(
+        move.hp_cost
+        for command_data in expanded
+        for sub_data in command_data.data_per_effect
+        if sub_data is not None
+        for move in sub_data.move_list
+        if move.character_id == user.id
+    )
+    if not hp_cost:
+        return
+    required = hp_cost
+    if pays_keyword_cost and context.keyword_cost_uses_battle_hp:
+        required += KEYWORD_BOOST_HP_COST
+    if user.status.curr_hp <= required:
+        raise CommandValidationError(
+            error_move_hp_cost_not_enough_hp(
+                required, None if user.hide_hp else user.status.curr_hp
+            )
+        )
 
 
 def _validate_landing_column(context: BattlefieldContext, part: CommandPart) -> bool:

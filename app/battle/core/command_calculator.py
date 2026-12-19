@@ -97,6 +97,7 @@ class CalculatorMutableData:
 
 
 _KEYWORD_BOOST_LABEL = "키워드 보정"
+MOVE_HP_COST_LABEL = "체력 소모"
 # 출처 이름 없이 얹힌 적층형 사용 여부별 보정의 계산식 표시(테스트 등).
 _STACK_STYLE_BONUS_LABEL = "필드 효과"
 
@@ -329,6 +330,11 @@ class CommandPartCalculator:
         # 배율을 못 받는다 — 수정자는 effect마다 다시 얹되 중복은 여기서 막는다.
         self._pure_modifiers_applied: set[tuple[int, CharacterId]] = set()
 
+        # 이번 파트에서 지속 횟수를 다 쓴 버프. 파트가 끝날 때 걷는다 — 바로
+        # 걷으면 같은 타격을 이루는 뒤 effect(돌진의 경로 광역 등)가 그 버프의
+        # 배율을 못 받는다.
+        self._count_finished_buffs: list[BuffBase] = []
+
         # 제3자 반응형 훅(ALLY_DAMAGED / ALLY_IN_RANGE_DAMAGED /
         # ALLY_IN_RANGE_ATTACKED)을 이미 발동시킨 (공격자, 대상) 쌍.
         # ON_ATTACK/ON_HIT와 같은 "한 번의 타격" 기준이다.
@@ -441,6 +447,19 @@ class CommandPartCalculator:
                 self._consume_stacks_and_process_damage(i)
                 self._process_heal(i)
 
+        self._remove_count_finished_buffs()
+
+    def _remove_count_finished_buffs(self: "CommandPartCalculator") -> None:
+        container = self.context.buff_container
+        for buff in self._count_finished_buffs:
+            # 같은 파트에서 다시 걸려 지속시간이 갱신됐으면 남긴다.
+            still_held = any(
+                held is buff for held in container.get_buffs_by(buff.applied_to, None)
+            )
+            if still_held and buff.duration.finished:
+                container.remove(buff.uid)
+        self._count_finished_buffs.clear()
+
     def _process_field_effect_ops(
         self: "CommandPartCalculator", effect_seq_number: int
     ) -> None:
@@ -503,6 +522,30 @@ class CommandPartCalculator:
             self.context.buff_container.on_enemy_move(
                 move_data.character_id, self, effect_seq_number
             )
+            if move_data.hp_cost:
+                self._pay_move_hp_cost(effect_seq_number, move_data)
+
+    def _pay_move_hp_cost(
+        self: "CommandPartCalculator", effect_seq_number: int, move_data: MoveData
+    ) -> None:
+        """반사·방어막·부활 페널티가 끼어들면 안 되는 순수 자원 소비라 대미지
+        파이프라인을 타지 않는다. 답글과 시트 반영은 대미지 로그 엔트리로 같은
+        경로를 탄다(키워드 보정 대가와 같다)."""
+        character = self.context.characters.get(move_data.character_id)
+        if character is None:
+            return
+        character.status.curr_hp -= move_data.hp_cost
+        self.data_by_effect[effect_seq_number].extra_log_entries.append(
+            BattleLogEntry(
+                target_name=character.id.name,
+                kind=BattleLogEntryKind.DAMAGE,
+                result=f"대미지 {move_data.hp_cost}",
+                value=move_data.hp_cost,
+                hp_after=character.status.curr_hp,
+                max_hp=character.status[CombatStatType.MAX_HP],
+                source_labels=(MOVE_HP_COST_LABEL,),
+            )
+        )
 
     def _consume_stacks_and_process_damage(
         self: "CommandPartCalculator", effect_seq_number: int
@@ -1120,7 +1163,7 @@ class CommandPartCalculator:
             for buff in applied_buffs:
                 buff.duration.deduct_count(deduct_condition)
                 if buff.duration.finished:
-                    self.context.buff_container.remove(buff.uid)
+                    self._count_finished_buffs.append(buff)
 
 
 def _damage_calcs_for_target(
@@ -1275,14 +1318,20 @@ def build_log_entries(calculator: "CommandPartCalculator") -> list[BattleLogEntr
             # 스택이 0이 된 버프는 이미 제거됐으므로 다시 조회할 수 없다 —
             # 차감 시점에 기록해 둔 잔여 스택을 쓴다.
             final_stack = remove_calc.remaining_stack or 0
+            removed_data = context.get_buff_data_by_id_or_none(remove_calc.base.buff_id)
+            if removed_data is not None and removed_data.max_stack is None:
+                # 스택이 없는 버프는 "×1 → 최종 0"이 아니라 그냥 걷힌 것이다.
+                remove_result = f"[{remove_calc.base.buff_id}] 소모"
+            else:
+                remove_result = (
+                    f"[{remove_calc.base.buff_id}]×{remove_calc.result_value} 소모"
+                    f" → 최종 {final_stack}"
+                )
             entries.append(
                 BattleLogEntry(
                     target_name=remove_calc.base.applied_to.name,
                     kind=BattleLogEntryKind.BUFF_REMOVE,
-                    result=(
-                        f"[{remove_calc.base.buff_id}]×{remove_calc.result_value} 소모"
-                        f" → 최종 {final_stack}"
-                    ),
+                    result=remove_result,
                     buff_id=remove_calc.base.buff_id,
                     stack_delta=remove_calc.result_value,
                 )

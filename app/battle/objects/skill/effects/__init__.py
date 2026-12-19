@@ -23,6 +23,10 @@ from .effect_damage import (  # noqa: F401
     SkillEffectDamageByTargetHpRatio,
     SkillEffectDamageReverse,
 )
+from .effect_damage_by_holder_buff import (  # noqa: F401
+    SkillEffectDamageAndAddHolderBuff,
+    SkillEffectDamageAndConsumeHolderBuff,
+)
 from .effect_damage_by_debuff_stack_tier import (  # noqa: F401
     SkillEffectDamageByDebuffStackTier,
 )
@@ -37,7 +41,7 @@ from .effect_heal import SkillEffectHeal  # noqa: F401
 from .effect_heal_and_fill_buff_stack import (  # noqa: F401
     SkillEffectHealAndFillBuffStack,
 )
-from .effect_move import SkillEffectMove  # noqa: F401
+from .effect_move import SkillEffectMove, SkillEffectMoveWithHpCost  # noqa: F401
 from .effect_remove_debuffs import SkillEffectRemoveDebuffs  # noqa: F401
 from .effect_revival_count_floor import SkillEffectRevivalCountFloor  # noqa: F401
 from .effect_shield_or_reflect_if_target_has_team_damage_reduction import (  # noqa: F401

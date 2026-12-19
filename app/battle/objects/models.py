@@ -414,6 +414,10 @@ class MoveData:
     # 커맨드나 자기 자신을 옮기는 스킬(돌진 등)은 False로, "이동을 선언한"
     # 캐릭터 판정(`move_declared_this_round`)이 이 값을 본다.
     is_forced: bool = False
+    # 이동하면서 시전자가 치르는 체력. 대미지 파이프라인을 타지 않고 이동을
+    # 처리하는 자리에서 바로 깎는다 — 같은 파트의 대미지보다 먼저여야 잃은
+    # 체력을 읽는 효과가 그 일격에 반영된다.
+    hp_cost: int = 0
 
 
 @dataclass(frozen=True)

@@ -239,9 +239,12 @@
 |-------------------------------------------------|-------------------------------------------------------------------|
 | `SkillEffectDamage`                              | 대미지                                                              |
 | `SkillEffectDamageReverse`                       | 시전자의 공격 속성과 반대 속성으로 대미지                                         |
+| `SkillEffectDamageAndAddHolderBuff`              | 시전자에게 `buff_id_N`이 없을 때만 대미지를 입히고 시전자에게 `buff_id_N`을 건다. 아래 효과와 한 스킬에 함께 써 "없으면 쌓고, 있으면 터뜨린다"를 만든다 |
+| `SkillEffectDamageAndConsumeHolderBuff`          | 시전자에게 `buff_id_N`이 있을 때만 그 버프를 걷고 대미지를 입힌다. 두 효과 모두 파트를 펼치기 전의 보유 여부를 보므로 한 번에 하나만 발동하고, `[스킬 - 스킬]`처럼 같은 커맨드의 앞 파트가 건 버프는 뒤 파트가 이어받는다. 적층형 버프에는 쓰지 않는다 |
 | `SkillEffectDamageByTargetHpRatio`               | 대미지에 대상의 남은 체력 비율을 곱한다(50%면 × 0.5). 비율은 적용 순간의 체력으로 정하고 소수점 아래 둘째 자리까지 남기고 버리며(0.666… → 0.66), 같은 커맨드의 뒤 타격일수록 약해지고, 이 효과만으로는 대상을 쓰러뜨리지 못한다 |
 | `SkillEffectHeal`                                | 회복                                                                |
 | `SkillEffectMove`                                | 이동                                                                |
+| `SkillEffectMoveWithHpCost`                      | 시전자가 스스로 이동하며 옮긴 열 1개당 체력을 `value_N`만큼 소모한다. `value_source_N`은 `상대의 현재 위치`(돌진)나 `입력 열`만 쓸 수 있다. 소모는 대미지가 아니라 그 자리에서 깎는 대가라 방어막·반사·부활 페널티를 받지 않고, 같은 스킬의 대미지보다 먼저 치러진다. 현재 체력이 소모할 체력(같은 커맨드의 키워드 보정 대가 포함) 이하이면 커맨드를 거부한다 |
 | `SkillEffectAddBuff`                             | 대상에게 버프 부여                                                       |
 | `SkillEffectAddBuffIfTargetHasReferencedBuff`    | 대상이 reference_buff_id 버프를 이미 보유하고 있을 때만 buff_id 버프 부여(선행 디버프 요구 콤보) |
 | `SkillEffectAddBuffWithReferencedStackValue`     | holder의 reference_buff_id 버프 스택 수 × value%를 스냅샷한 수치로 buff_id 버프 부여. required_target_buff_id가 있으면 그 버프를 보유하고 아직 buff_id가 없는 대상에게만 |

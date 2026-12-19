@@ -118,6 +118,10 @@ class PracticeBattlefieldContext(BattlefieldContext):
             return PRACTICE_REVIVAL_PENALTY_PERCENT
         return super().revival_penalty_percent
 
+    @property
+    def keyword_cost_uses_battle_hp(self) -> bool:
+        return self.mode != PracticeBattleMode.DUEL
+
     def keyword_cost_hp(self, character: CombatCharacter) -> int:
         if self.mode != PracticeBattleMode.DUEL:
             return super().keyword_cost_hp(character)

@@ -158,6 +158,16 @@ class PassiveSkillWrapperEvent(BuffEvent):
             and self.passive_data.buff_mod_event.supports_target_scope
         )
 
+    @property
+    def is_pure_damage_modifier(self) -> bool:  # type: ignore[override]
+        # 따르지 않으면 "버프_패시브" 수정자가 파트의 첫 대미지 effect에만 붙고
+        # 경로 광역 같은 뒤 effect와 반격 항목에서는 빠진다.
+        return (
+            self.role == "buff_mod"
+            and self.passive_data.buff_mod_event is not None
+            and self.passive_data.buff_mod_event.is_pure_damage_modifier
+        )
+
     def is_applied(
         self,
         context: "BattlefieldContext",

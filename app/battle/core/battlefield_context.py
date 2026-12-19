@@ -143,6 +143,11 @@ class BattlefieldContext:
         # 읽는다 — `[밀어내기/대상 - 돌진/대상]`의 돌진이 밀려난 열로 들어가야
         # 한다. 전개가 끝나면 비운다(command_expanders).
         self.expansion_positions: dict[CharacterId, BattlefieldColumnIndex] = {}
+        # 같은 커맨드의 앞 파트가 부여(True)하거나 걷은(False) 비적층 버프.
+        # `[스킬 - 스킬]`의 뒤 파트가 앞 파트가 건 버프를 보고 분기해야 하는데,
+        # 버프는 처리 단계에서야 붙는다. projected_has_buff()가 읽고, 전개가
+        # 끝나면 비운다(command_expanders).
+        self.expansion_buffs: dict[tuple[CharacterId, str], bool] = {}
         # 지금 전개 중인 커맨드가 에너미 POST 정산의 재전개인지. 선언 때 검증을
         # 마친 입력을 이동이 끝난 전장에서 다시 펼치므로, 선언 시점 위치를
         # 전제로 한 입력 검증(인접 열 등)은 건너뛴다.
@@ -998,6 +1003,14 @@ class BattlefieldContext:
     ):
         return self.buff_container.get_buff(char_id, buff_id, given_by=given_by)
 
+    def projected_has_buff(self, char_id: CharacterId, buff_id: str) -> bool:
+        """커맨드 전개 중이면 같은 커맨드의 앞 파트가 건 버프까지 반영해 그
+        버프를 보유했는지(expansion_buffs)."""
+        projected = self.expansion_buffs.get((char_id, buff_id))
+        if projected is not None:
+            return projected
+        return self.buff_container.get_buff(char_id, buff_id) is not None
+
     def get_buff_stack(self, char_id: CharacterId, buff_id: str) -> int:
         buff = self.buff_container.get_buff(char_id, buff_id)
         return buff.stack_count if buff is not None else 0
@@ -1098,6 +1111,12 @@ class BattlefieldContext:
         체력으로 진행하고 체력 변동을 시트에 반영하지도 않으므로
         그런 소비를 걸 수 없다(PracticeBattlefieldContext 참고).
         """
+        return True
+
+    @property
+    def keyword_cost_uses_battle_hp(self) -> bool:
+        """키워드 보정 대가가 전투 체력(status.curr_hp)에서 나가는지. 같은
+        커맨드의 다른 체력 대가와 합쳐 검증할지를 정한다."""
         return True
 
     def keyword_cost_hp(self, character: CombatCharacter) -> int:
