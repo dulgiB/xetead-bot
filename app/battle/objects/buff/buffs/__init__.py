@@ -43,6 +43,9 @@ from .buff_next_basic_attack_percent_of_target_max_hp import (  # noqa: F401
 )
 from .buff_no_damage import BuffNoDamage  # noqa: F401
 from .buff_no_heal import BuffNoHeal  # noqa: F401
+from .buff_received_damage_convert_on_round_start import (  # noqa: F401
+    BuffReceivedDamageConvertOnRoundStart,
+)
 from .buff_received_damage import (  # noqa: F401
     BuffReceivedDamage,
     BuffReceivedDamageMark,

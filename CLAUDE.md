@@ -350,7 +350,15 @@ ENEMY_PRE_ACTION  →  ALLY_ACTION  →  ENEMY_POST_ACTION  →  BUFF_UPDATE_AND
 ### 지속 시간
 
 - `remaining_turns`: 라운드 종료 시 차감
-- `remaining_count`: 공격 또는 피격 시 차감 (`BuffCountDeductCondition`)
+- `remaining_count`: 공격 또는 피격 시 차감 (`BuffCountDeductCondition`).
+  횟수를 다 쓴 버프는 그 파트(`CommandPartCalculator`)의 처리가 끝날 때 걷는다
+  (`_remove_count_finished_buffs()`) — 바로 걷으면 같은 타격을 이루는 뒤
+  effect(돌진의 경로 광역 등)가 그 버프의 배율을 못 받는다. 다음 파트부터는
+  없다(`[스킬 - 공격]`의 공격은 받지 않는다).
+- `round_start_conversion()`이 버프 id를 돌려주는 버프는 라운드 시작 때 걷히고
+  같은 부여자의 그 버프로 바뀐다(`BuffContainer.on_round_start()`, "라운드 시작"
+  이벤트보다 먼저). 라운드 종료 차감이 그 전에 돌므로 바뀌기 전 버프의
+  지속시간은 2턴 이상이어야 한다.
 - 둘 다 `None`이면 패시브 (영구)
 - 적층 버프는 스택이 0이 되는 순간에도 제거된다
   (`CommandPartCalculator._process_buff_remove()`). 스택 0짜리 인스턴스를
