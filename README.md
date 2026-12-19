@@ -585,6 +585,7 @@ SSH로 붙어 체크아웃을 갱신하고 `bot` 컨테이너를 재빌드·재�
 | `BuffReceivedDamage`                      | 받는 대미지 배율 변경                                 |
 | `BuffReceivedDamageMark`                  | `BuffReceivedDamage`와 동작 동일, 별도 클래스(같은 부여자가 같은 대상에게 `BuffReceivedDamage` 기반 디버프를 동시에 걸 때 식별 충돌 방지용) |
 | `BuffGivenAndReceivedDamage`              | 주는 대미지와 받는 대미지를 함께 변경 (트레이드오프)                |
+| `BuffGivenDamageByLostHp`                 | 잃은 체력 비율 × `value`%만큼 적에게 주는 대미지 증가, 최대 `value_2`% ("1%당 0.5%"는 `value` 50). 체력은 대미지를 계산하는 순간의 값이고 1% 미만은 버린다 |
 | `BuffGivenDamageAgainstDebuff`            | 디버프가 걸린 대상을 공격하면 주는 대미지 증가                    |
 | `BuffGivenHeal`                           | 주는 회복량 배율 변경                                 |
 | `BuffDamageOverTime`                      | 매 라운드 종료 시 고정 대미지                            |
