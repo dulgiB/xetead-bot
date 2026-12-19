@@ -431,6 +431,9 @@ effect를 여러 개 써서 같은 대상을 때리는 스킬에서 반격·추�
 - `reactive_damage.apply_pure_damage_modifiers_to()`: 반격/추가 대미지처럼
   버프가 나중에 끼워 넣는 대미지 항목에 양쪽 배율을 반영한다.
 
+"버프_패시브"로 가져온 수정자는 패시브 래퍼(`PassiveSkillWrapperEvent`)가 이
+플래그를 안쪽 이벤트에서 그대로 따른다.
+
 "ATK 굴림/스택 수 × 계수%" 형태의 대미지 항목(반격, 스택 비례 대미지 등)을
 새로 만들 때는 `damage_factory.make_coefficient_damage_calc()`를 쓰고,
 그 항목에도 배율이 붙어야 하면 `apply_pure_damage_modifiers_to()`로 감싼다.
