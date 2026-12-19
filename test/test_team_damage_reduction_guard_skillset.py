@@ -703,9 +703,9 @@ class TestReflectBuff:
         # floor(100 * 1.5) = 150, floor(150 * 0.4) = 60
         assert attacker_hp_before - attacker_hp_after == 60
 
-    def test_reflect_ignores_reflectors_own_received_damage_buff(self):
-        """반사를 보유한 피격자 자신의 "받는 대미지 감소" 버프는 반사량 계산에
-        반영되지 않는다(피격자의 받는 대미지 버프는 무시)."""
+    def test_reflect_uses_damage_after_reflectors_received_damage_buff(self):
+        """반사량은 무효화한 대미지 기준이라, 반사를 보유한 피격자의 받는
+        대미지 증감이 먼저 반영된다."""
         ctx = _make_context()
         manager = _setup_ally_phase(ctx)
         attacker = CharacterId("Guardian")
@@ -731,14 +731,14 @@ class TestReflectBuff:
         manager.process_command(parse_character_command(attacker, "[공격/적군]", ctx))
         attacker_hp_after = ctx.characters[attacker].status.curr_hp
 
-        # ReceivedGuardTest(-50%)가 반영됐다면 20이 됐겠지만, 무시되므로 그대로 40.
-        assert attacker_hp_before - attacker_hp_after == 40
+        # 무효화한 대미지 50(ReceivedGuardTest -50%) × 반사 계수 0.4 → 20.
+        assert attacker_hp_before - attacker_hp_after == 20
 
     def test_reflect_ignores_attackers_own_received_damage_buff_when_reflected_back(
         self,
     ):
-        """공격자 자신에게 "받는 대미지 감소" 버프가 있어도, 되돌아오는 반사
-        대미지에는 반영되지 않는다(되돌려받는 공격자의 받는 대미지 버프 무시)."""
+        """반사량은 고정값이라 되돌려받는 공격자의 받는 대미지 버프는 반영되지
+        않는다."""
         ctx = _make_context()
         manager = _setup_ally_phase(ctx)
         attacker = CharacterId("Guardian")
@@ -766,8 +766,36 @@ class TestReflectBuff:
         manager.process_command(parse_character_command(attacker, "[공격/적군]", ctx))
         attacker_hp_after = ctx.characters[attacker].status.curr_hp
 
-        # ReceivedGuardTest(-50%)가 반영됐다면 20이 됐겠지만, 무시되므로 그대로 40.
+        # 공격자의 ReceivedGuardTest(-50%)는 무시되어 반사량 40 그대로.
         assert attacker_hp_before - attacker_hp_after == 40
+
+    def test_reflect_uses_damage_after_reflectors_revival_penalty(self):
+        """부활 페널티처럼 대상에 상시로 붙는 받는 대미지 증가도 무효화한
+        대미지에 들어간다."""
+        ctx = _make_context()
+        manager = _setup_ally_phase(ctx)
+        attacker = CharacterId("Guardian")
+        target = CharacterId("적군")
+        ctx.add_character(
+            get_test_preset("Guardian", atk=100),
+            FactionType.ALLY,
+            BattlefieldColumnIndex(0),
+        )
+        ctx.add_character(
+            get_test_preset("적군", max_hp=1000, revival_count=5),
+            FactionType.ENEMY,
+            BattlefieldColumnIndex(0),
+        )
+        ctx.buff_container.add(
+            BuffAddData(given_by=target, applied_to=target, buff_id="반사")
+        )
+
+        attacker_hp_before = ctx.characters[attacker].status.curr_hp
+        manager.process_command(parse_character_command(attacker, "[공격/적군]", ctx))
+        attacker_hp_after = ctx.characters[attacker].status.curr_hp
+
+        # 무효화한 대미지 150(부활 5회 +50%) × 반사 계수 0.4 → 60.
+        assert attacker_hp_before - attacker_hp_after == 60
 
 
 class TestNullifyingBuffsPreserveSideEffects:
