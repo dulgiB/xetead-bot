@@ -34,9 +34,9 @@ class SkillEffectDamageByDebuffStackTier(SkillEffectBase):
 
     _MID_TIER_THRESHOLD: ClassVar[int] = 3
     _MAX_TIER_THRESHOLD: ClassVar[int] = 5
-    _LOW_TIER_COEFFICIENT: ClassVar[int] = 280
-    _MID_TIER_COEFFICIENT: ClassVar[int] = 350
-    _MAX_TIER_COEFFICIENT: ClassVar[int] = 500
+    _LOW_TIER_COEFFICIENT: ClassVar[int] = 360
+    _MID_TIER_COEFFICIENT: ClassVar[int] = 460
+    _MAX_TIER_COEFFICIENT: ClassVar[int] = 660
 
     def _expand(
         self,

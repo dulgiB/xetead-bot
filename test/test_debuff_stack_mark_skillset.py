@@ -160,9 +160,9 @@ def _skill_dict() -> dict[str, SkillData]:
                 "target_override_2": "",
                 "description": (
                     "[누적 표식] 중첩 수에 따라 효과가 달라진다. 1~2스택: 공격 굴림 "
-                    "280%만큼 대미지를 입히고 [누적 표식]을 1스택 추가한다(지속시간 2턴 "
-                    "갱신). 3~4스택: 공격 굴림 350%만큼 대미지를 입히고 [누적 표식]을 "
-                    "1스택 추가한다(지속시간 2턴 갱신). 5스택: 공격 굴림 500%만큼 "
+                    "360%만큼 대미지를 입히고 [누적 표식]을 1스택 추가한다(지속시간 2턴 "
+                    "갱신). 3~4스택: 공격 굴림 460%만큼 대미지를 입히고 [누적 표식]을 "
+                    "1스택 추가한다(지속시간 2턴 갱신). 5스택: 공격 굴림 660%만큼 "
                     "대미지를 입히고 모든 스택을 삭제한다."
                 ),
             }
@@ -333,7 +333,7 @@ class TestCost3Skill:
         )
         return ctx, manager, caster, target
 
-    def test_low_tier_deals_280_percent_and_adds_stack(self):
+    def test_low_tier_deals_360_percent_and_adds_stack(self):
         ctx, manager, caster, target = self._make_ready_context()
         ctx.buff_container.add(
             BuffAddData(
@@ -347,10 +347,10 @@ class TestCost3Skill:
         )
         hp_after = ctx.characters[target].status.curr_hp
 
-        assert hp_before - hp_after == 280
+        assert hp_before - hp_after == 360
         assert ctx.get_buff_stack(target, "누적 표식") == 2
 
-    def test_mid_tier_deals_350_percent_and_adds_stack(self):
+    def test_mid_tier_deals_460_percent_and_adds_stack(self):
         ctx, manager, caster, target = self._make_ready_context()
         ctx.buff_container.add(
             BuffAddData(
@@ -364,10 +364,10 @@ class TestCost3Skill:
         )
         hp_after = ctx.characters[target].status.curr_hp
 
-        assert hp_before - hp_after == 350
+        assert hp_before - hp_after == 460
         assert ctx.get_buff_stack(target, "누적 표식") == 4
 
-    def test_max_tier_deals_500_percent_and_clears_all_stacks(self):
+    def test_max_tier_deals_660_percent_and_clears_all_stacks(self):
         ctx, manager, caster, target = self._make_ready_context()
         ctx.buff_container.add(
             BuffAddData(
@@ -381,7 +381,7 @@ class TestCost3Skill:
         )
         hp_after = ctx.characters[target].status.curr_hp
 
-        assert hp_before - hp_after == 500
+        assert hp_before - hp_after == 660
         assert ctx.get_buff_stack(target, "누적 표식") == 0
 
     def test_max_tier_hit_still_receives_the_debuff_passive_bonus(self):
@@ -405,8 +405,8 @@ class TestCost3Skill:
         )
         hp_after = ctx.characters[target].status.curr_hp
 
-        # 500% × (1 + 0.2[디버프] + 0.05[누적 표식])
-        assert hp_before - hp_after == 625
+        # 660% × (1 + 0.2[디버프] + 0.05[누적 표식])
+        assert hp_before - hp_after == 825
         assert ctx.get_buff_instance(target, "누적 표식") is None
 
     def test_max_tier_removes_the_stack_mark_instance_entirely(self):
