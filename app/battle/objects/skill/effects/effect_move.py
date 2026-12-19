@@ -1,3 +1,4 @@
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from battle.objects.buff.buff_base import BuffAddData, BuffRemoveData
@@ -206,3 +207,45 @@ class SkillEffectMove(SkillEffectBase):
 
         else:
             raise ValueError(self.value_source)
+
+
+class SkillEffectMoveWithHpCost(SkillEffectMove):
+    """시전자가 스스로 옮겨 가며, 옮긴 열 1개당 체력을 value만큼 치른다.
+
+    value를 체력 대가로 쓰므로, value를 이동 칸 수·목적지로 읽는 값 소스
+    (고정값·시전자 쪽으로·반대쪽으로)는 받지 않는다. 체력이 대가 이하이면
+    사전 검증이 커맨드를 거부한다(command_processors._validate_move_hp_cost())."""
+
+    _SOURCES_WITHOUT_VALUE = (
+        ValueSourceType.TARGET_CURR_POSITION,
+        ValueSourceType.INPUT_COLUMN,
+    )
+
+    def _expand(
+        self,
+        context: "BattlefieldContext",
+        holder: CharacterId,
+        targets: list[CharacterId],
+        raw_targets: tuple = (),
+    ) -> tuple[
+        list[MoveData],
+        list[DamageData],
+        list[HealData],
+        list[BuffAddData],
+        list[BuffRemoveData],
+    ]:
+        if self.value_source not in self._SOURCES_WITHOUT_VALUE:
+            raise ValueError(self.value_source)
+        hp_per_column = self.value or 0
+        moves, damages, heals, buff_adds, buff_removes = super()._expand(
+            context, holder, targets, raw_targets
+        )
+        start = departure_column(context, holder)
+        charged: list[MoveData] = []
+        for move in moves:
+            if move.character_id == holder:
+                columns = abs(move.to_position.value - start.value)
+                move = replace(move, hp_cost=hp_per_column * columns)
+                start = move.to_position
+            charged.append(move)
+        return charged, damages, heals, buff_adds, buff_removes

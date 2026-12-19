@@ -1113,6 +1113,12 @@ class BattlefieldContext:
         """
         return True
 
+    @property
+    def keyword_cost_uses_battle_hp(self) -> bool:
+        """키워드 보정 대가가 전투 체력(status.curr_hp)에서 나가는지. 같은
+        커맨드의 다른 체력 대가와 합쳐 검증할지를 정한다."""
+        return True
+
     def keyword_cost_hp(self, character: CombatCharacter) -> int:
         """키워드 보정 체력 대가를 낼 체력. 사용 가능 여부 검증에 쓴다."""
         return character.status.curr_hp

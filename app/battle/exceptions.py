@@ -230,6 +230,13 @@ def error_keyword_not_enough_hp(hp_cost: int, curr_hp: Optional[int]) -> str:
     return f"{message} (현재 체력: {curr_hp})"
 
 
+def error_move_hp_cost_not_enough_hp(hp_cost: int, curr_hp: Optional[int]) -> str:
+    message = f"이 커맨드는 체력 {hp_cost}을 소모하므로 체력이 그보다 많아야 합니다."
+    if curr_hp is None:
+        return message
+    return f"{message} (현재 체력: {curr_hp})"
+
+
 def error_field_effect_not_found(effect_id: str) -> str:
     return f"지정한 필드 효과({effect_id})가 '스킬_패시브' 시트에 없습니다."
 

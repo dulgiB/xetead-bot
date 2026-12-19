@@ -97,6 +97,7 @@ class CalculatorMutableData:
 
 
 _KEYWORD_BOOST_LABEL = "키워드 보정"
+MOVE_HP_COST_LABEL = "체력 소모"
 # 출처 이름 없이 얹힌 적층형 사용 여부별 보정의 계산식 표시(테스트 등).
 _STACK_STYLE_BONUS_LABEL = "필드 효과"
 
@@ -521,6 +522,30 @@ class CommandPartCalculator:
             self.context.buff_container.on_enemy_move(
                 move_data.character_id, self, effect_seq_number
             )
+            if move_data.hp_cost:
+                self._pay_move_hp_cost(effect_seq_number, move_data)
+
+    def _pay_move_hp_cost(
+        self: "CommandPartCalculator", effect_seq_number: int, move_data: MoveData
+    ) -> None:
+        """반사·방어막·부활 페널티가 끼어들면 안 되는 순수 자원 소비라 대미지
+        파이프라인을 타지 않는다. 답글과 시트 반영은 대미지 로그 엔트리로 같은
+        경로를 탄다(키워드 보정 대가와 같다)."""
+        character = self.context.characters.get(move_data.character_id)
+        if character is None:
+            return
+        character.status.curr_hp -= move_data.hp_cost
+        self.data_by_effect[effect_seq_number].extra_log_entries.append(
+            BattleLogEntry(
+                target_name=character.id.name,
+                kind=BattleLogEntryKind.DAMAGE,
+                result=f"대미지 {move_data.hp_cost}",
+                value=move_data.hp_cost,
+                hp_after=character.status.curr_hp,
+                max_hp=character.status[CombatStatType.MAX_HP],
+                source_labels=(MOVE_HP_COST_LABEL,),
+            )
+        )
 
     def _consume_stacks_and_process_damage(
         self: "CommandPartCalculator", effect_seq_number: int

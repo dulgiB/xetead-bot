@@ -257,6 +257,25 @@ ENEMY_PRE_ACTION  →  ALLY_ACTION  →  ENEMY_POST_ACTION  →  BUFF_UPDATE_AND
   밀어내기가 두 번 반영된다). 선언 시점 위치를 전제로 한 입력 검증도
   `BattlefieldContext.expansion_is_resolution`을 보고 건너뛴다 — 인접 열로
   옮기는 스킬은 재전개 때 대상이 이미 그 열에 있어 "점유 열 지정"으로 보인다.
+- **버프**도 같은 문제가 있다. 앞 파트가 건 버프는 처리 단계에서야 붙으므로,
+  보유 여부로 갈리는 효과(`SkillEffectDamageAndAddHolderBuff`/
+  `SkillEffectDamageAndConsumeHolderBuff`)는 `BattlefieldContext.projected_has_buff()`로
+  읽는다(`expansion_buffs`, `command_expanders._track_buffs()`). 스택 일부만
+  걷힐 수 있는 적층형은 보유 여부를 미리 정할 수 없어 남기지 않는다.
+
+### 이동 체력 대가 (`MoveData.hp_cost`)
+
+`SkillEffectMoveWithHpCost`는 시전자가 옮긴 열 수만큼 체력을 치르는 이동이다.
+대가는 `CommandPartCalculator._process_move()`가 그 자리에서 깎는다 —
+대미지 파이프라인을 타면 수취인 변경·방어막·반사·부활 페널티가 끼어들고,
+커맨드가 끝난 뒤(키워드 보정 대가처럼) 깎으면 같은 파트의 대미지가 잃은 체력을
+읽는 효과(`BuffGivenDamageByLostHp`)에 그 대가를 반영하지 못한다. 답글과 시트
+반영은 키워드 보정 대가와 같은 대미지 로그 엔트리로 탄다.
+
+사전 검증(`command_processors._validate_move_hp_cost()`)은 커맨드의 대가를 다 합쳐
+현재 체력이 그 이하이면 거부한다. 키워드 보정 대가가 같은 체력에서 나가면
+(`BattlefieldContext.keyword_cost_uses_battle_hp`, 결투만 실제 체력에서 따로
+나간다) 그것까지 합친다 — 따로 보면 둘 다 통과하고 합쳐서 쓰러진다.
 
 ### 전장 경계
 
