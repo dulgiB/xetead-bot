@@ -200,9 +200,13 @@ class PassiveSkillWrapperEvent(BuffEvent):
 
         effect_data = calculator.data_by_effect[effect_seq_number]
         # ON_ACTION은 피격·피회복 쪽에서도 호출되지만, 패시브의 "행동 시"는
-        # 보유자가 공격하거나 스킬을 쓸 때만이다.
+        # 보유자가 공격하거나 스킬을 쓸 때만이다. 반격·지속 대미지처럼 보유자의
+        # 행동이 아닌 파생 대미지(triggers_given_damage_passives=False)는 뺀다.
         if self.passive_data.trigger is PassiveSkillTrigger.ON_ACTION and not (
-            any(d.base.attacker_id == holder for d in effect_data.damage_data_list)
+            any(
+                d.base.attacker_id == holder and d.base.triggers_given_damage_passives
+                for d in effect_data.damage_data_list
+            )
             or any(h.base.healer_id == holder for h in effect_data.heal_data_list)
         ):
             return
@@ -341,6 +345,13 @@ class PassiveSkillWrapperBuff(BuffBase):
             # 수치를 바꾸려면 실제 공격 처리 중이어야 해서 기본은 ON_ACTION이다.
             # 다만 제3자 반응형 트리거는 _apply_buff_events가 아예 호출되지
             # 않으므로 BuffContainer.on_*()가 조회하는 타이밍을 대신 쓴다.
+            # 버프 클래스 자체가 반응형이면 trigger와 무관하게 그 타이밍이다.
+            own_timing = self._passive_data.buff_mod_timing
+            if (
+                own_timing is not None
+                and own_timing in _REACTIVE_TRIGGER_TIMING.values()
+            ):
+                return own_timing
             return _REACTIVE_TRIGGER_TIMING.get(
                 self._passive_data.trigger, BuffApplyTiming.ON_ACTION
             )
