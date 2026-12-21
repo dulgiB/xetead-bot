@@ -1,7 +1,8 @@
 """열 구역 스킬셋 통합 테스트. 시트 행 그대로 from_dict()를 거쳐 로드한다.
 
-- 패시브: 적이 [Lockdown] 열에서 [Lockdown]이 없는 열로 넘어갈 때마다 [Guard]를
-  2스택 얻는다(최대 10). [Guard]는 스택당 받는 대미지 3% 감소, 스택당 계수 +20%p.
+- 패시브: 공격할 때마다 [Guard]를 1스택, 적이 [Lockdown] 열에서 [Lockdown]이 없는
+  열로 넘어갈 때마다 2스택 얻는다(최대 10). 트리거는 "행동 시"이고, 이탈 스택은
+  버프 모디파이어가 자기 타이밍(적 이동 시)으로 받는다. [Guard]는 스택당 받는 대미지 3% 감소, 스택당 계수 +20%p.
 - 코스트 2 스킬: 서로 다른 열 3개를 지정해 그 열의 적에게 공격 굴림 170%를 주고,
   적 전원에게 열마다 2턴간 [Lockdown: X열]을 건다. 세 열이 서로 붙어 있지 않으면
   만료 계수 +50%p.
@@ -95,9 +96,11 @@ def _passive_skill_dict() -> dict[str, PassiveSkillData]:
         "PassiveSkill": PassiveSkillData.from_dict(
             {
                 "id": "PassiveSkill",
-                "trigger": "적 이동 시",
+                "trigger": "행동 시",
                 "target_type": "자신",
                 "buff_id": "ExitStack",
+                "effect_0": "SkillEffectAddBuff",
+                "buff_id_0": "Guard",
                 "description": "",
             },
             passive_buffs,
@@ -244,8 +247,8 @@ class TestExpiry:
         assert _lost(ctx, FOE) == 17
         manager.to_phase(RoundPhaseType.ALLY_ACTION)
         _end_round(manager)
-        # 10 × (200 + 3 × 20)% = 26
-        assert _lost(ctx, FOE) == 17 + 26
+        # 시전으로 1스택 + 3스택: 10 × (200 + 4 × 20)% = 28
+        assert _lost(ctx, FOE) == 17 + 28
         assert _guard(ctx) == 0
         assert _lockdowns(ctx) == []
 
@@ -255,8 +258,8 @@ class TestExpiry:
         _end_round(manager)
         manager.to_phase(RoundPhaseType.ALLY_ACTION)
         _end_round(manager)
-        # 10 × 170% + 10 × (200 + 50)%
-        assert _lost(ctx, FOE) == 17 + 25
+        # 10 × 170% + 10 × (200 + 50 + 1 × 20)%
+        assert _lost(ctx, FOE) == 17 + 27
 
     def test_no_damage_when_foe_left_the_columns(self):
         ctx, manager = _setup(foe_column=2)
@@ -275,8 +278,8 @@ class TestExpiry:
         _run(ctx, manager, CASTER, "[Cost2Skill/2/3/4]")
         assert len(_lockdowns(ctx)) == 6
         _end_round(manager)
-        # 시전 두 번 + 첫 구역 만료 한 번
-        assert _lost(ctx, FOE) == 17 * 2 + 20
+        # 시전 두 번(2스택) + 첫 구역 만료 한 번: 10 × (200 + 2 × 20)%
+        assert _lost(ctx, FOE) == 17 * 2 + 24
         assert len(_lockdowns(ctx)) == 3
 
 
@@ -286,22 +289,23 @@ class TestExitStacks:
         _run(ctx, manager, CASTER, "[Cost2Skill/2/3/4]")
         _end_round(manager)
         _run(ctx, manager, FOE, "[이동/5]")
-        assert _guard(ctx) == 2
+        # 시전 1 + 이탈 2
+        assert _guard(ctx) == 3
 
     def test_passing_through_spread_columns_counts_each_exit(self):
         ctx, manager = _setup(foe_column=0)
         _run(ctx, manager, CASTER, "[Cost2Skill/1/3/5]")
         _end_round(manager)
         _run(ctx, manager, FOE, "[이동/4]")
-        # 0→1, 2→3 두 번 빠져나간다
-        assert _guard(ctx) == 4
+        # 시전 1 + 0→1, 2→3 두 번 빠져나간다
+        assert _guard(ctx) == 5
 
     def test_moving_inside_lockdown_gives_nothing(self):
         ctx, manager = _setup(foe_column=1)
         _run(ctx, manager, CASTER, "[Cost2Skill/2/3/4]")
         _end_round(manager)
         _run(ctx, manager, FOE, "[이동/4]")
-        assert _guard(ctx) == 0
+        assert _guard(ctx) == 1
 
     @pytest.mark.parametrize(
         ("columns", "start", "end", "exits"),
@@ -314,6 +318,23 @@ class TestExitStacks:
     )
     def test_count_exits(self, columns, start, end, exits):
         assert count_lockdown_exits(columns, start, end) == exits
+
+
+class TestAttackStack:
+    def test_basic_attack_gives_one_stack(self):
+        ctx, manager = _setup(foe_column=2)
+        _run(ctx, manager, CASTER, "[공격/Foe]")
+        assert _guard(ctx) == 1
+
+    def test_being_attacked_gives_nothing(self):
+        ctx, manager = _setup(foe_column=2)
+        manager.to_phase(RoundPhaseType.ENEMY_POST_ACTION)
+        manager.to_phase(RoundPhaseType.BUFF_UPDATE_AND_NEXT_ROUND_STANDBY)
+        manager.to_phase(RoundPhaseType.ENEMY_PRE_ACTION)
+        _run(ctx, manager, FOE, "[공격/Caster]")
+        manager.to_phase(RoundPhaseType.ALLY_ACTION)
+        manager.to_phase(RoundPhaseType.ENEMY_POST_ACTION)
+        assert _guard(ctx) == 0
 
 
 class TestGuard:
