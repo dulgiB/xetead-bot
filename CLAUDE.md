@@ -500,6 +500,7 @@ FIXED 값이나 커스텀 `roll_display`가 필요한 대미지(`BuffDamageOverT
 | `SkillTargetRuleNamedWithColumn` | 캐릭터 1명 + 그 캐릭터에 인접한 열 1개(생략 가능) 동시 지정      | `False`                  |
 | `SkillTargetRuleColumn`       | 열(column) 기준 광역, 항상 시전자의 `foe_faction`(적 진영)  | `False`                  |
 | `SkillTargetRuleAllyColumn`   | 열 기준 광역, 항상 시전자와 같은 진영(아군)                  | `False`                  |
+| `SkillTargetRuleDistinctColumns` | 서로 다른 열을 정확히 `target_count`개 지정하는 적 진영 열 광역 | `False`                  |
 | `SkillTargetRuleColumnRange`  | 열 1개 지정 → ±`target_count`열 광역(1 → 3열, 2 → 5열), 항상 시전자의 `foe_faction`(적 진영) | `False`                  |
 | `SkillTargetRuleAllAllies`    | 입력 무시, 시전자와 같은 진영 전원(시전자 자신 제외)              | `True`                   |
 | `SkillTargetRuleSummon`       | 열 1개 + 필드에 없는 캐릭터 1명. 대상 목록은 비고, `SkillEffectSummon`이 입력을 그대로 읽는다 | `False`                  |
@@ -524,11 +525,12 @@ FIXED 값이나 커스텀 `roll_display`가 필요한 대미지(`BuffDamageOverT
 (`_drop_targets_out_of_range()`)도 같은 기준이라, 아군이 시전자를 밀어 중심
 열이 사거리 밖이 되면 범위 전체가 빗나간다.
 
-`SkillTargetRuleAllyColumn`은 **지정한 열마다** 사거리를 본다
-(`command_processors._ally_column_inputs()`). 아군 열 스킬은 버프·회복만 주는
-경우가 많아 대미지 대상 사거리 검증에 걸리지 않으므로, 따로 보지 않으면
-"사거리 내에서 열을 지정한다"는 설명과 달리 전장 어디에나 걸 수 있다. 같은
-커맨드 앞 파트의 이동은 반영한다.
+`SkillTargetRuleAllyColumn`과 `SkillTargetRuleDistinctColumns`는 **지정한 열마다**
+사거리를 본다(`SkillTargetRule.range_checked_per_column`,
+`command_processors._range_checked_column_inputs()`). 아군 열 스킬은 버프·회복만
+주는 경우가 많고, 구역 디버프는 빈 열에도 걸리므로 대미지 대상 사거리 검증에
+걸리지 않는 열이 있다. 따로 보지 않으면 "사거리 내에서 열을 지정한다"는 설명과
+달리 전장 어디에나 걸 수 있다. 같은 커맨드 앞 파트의 이동은 반영한다.
 
 ### SkillEffect
 
@@ -1478,6 +1480,10 @@ Google Sheets는 **서비스 계정당 분당 쓰기 60회**로 제한하고, �
 같은 클래스를 여러 행(id)이 쓰고, 같은 부여자가 그 행들을 함께 걸 수 있는
 버프(조건만 다른 공격력 증가 — `BuffAtk`)는 `PARTITION_UID_BY_ID = True`로
 행마다 따로 유지한다. 같은 행을 다시 걸면 여전히 갱신이다.
+
+다시 걸 때 갱신하지 않고 언제나 하나 더 붙어야 하는 버프(만료 때 터지는 구역
+— `BuffColumnLockdown`)는 `ALWAYS_NEW_INSTANCE = True`를 켠다. 갱신하면 매
+라운드 같은 열에 다시 걸 때마다 만료가 밀려 영영 터지지 않는다.
 
 부여자가 전장의 캐릭터여야 동작하는 버프(부여자에게 공격을 유도하거나
 부여자의 스탯으로 대미지를 굴리는 것 — `BuffTaunt`/`BuffSacrifice`/
