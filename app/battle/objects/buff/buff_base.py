@@ -1,4 +1,5 @@
 import abc
+import itertools
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, ClassVar, Literal, Optional, Self
 
@@ -18,6 +19,9 @@ from battle.objects.models import BuffUid, CharacterId
 if TYPE_CHECKING:
     from battle.core.battlefield_context import BattlefieldContext
     from battle.core.commands.models import BattleLogEntry
+
+
+_instance_serial = itertools.count()
 
 
 @dataclass(frozen=True, eq=True)
@@ -129,6 +133,11 @@ class BuffBase(abc.ABC):
     # 같으면 하나로 병합된다.
     PARTITION_UID_BY_ID: ClassVar[bool] = False
 
+    # True면 다시 걸어도 기존 인스턴스를 갱신하지 않고 언제나 따로 하나 더
+    # 붙는다. 만료 시점에 터지는 구역형 디버프용이다 — 갱신하면 매 라운드 같은
+    # 열에 다시 걸 때마다 만료가 한 턴씩 밀려 영영 터지지 않는다.
+    ALWAYS_NEW_INSTANCE: ClassVar[bool] = False
+
     # True면 부여자가 전장의 캐릭터여야 동작한다 — 공격을 부여자에게 끌어오거나
     # 부여자의 스탯으로 대미지를 굴리는 버프. admin이 부여자 없이("시스템")
     # 걸면 공격이 전장에 없는 대상으로 유도돼 사라지는 식으로 조용히 깨진다.
@@ -192,6 +201,8 @@ class BuffBase(abc.ABC):
             name = f"{name}@{buff_id}"
         if cls.PARTITION_UID_BY_VALUE:
             name = f"{name}:{value}"
+        if cls.ALWAYS_NEW_INSTANCE:
+            name = f"{name}#{next(_instance_serial)}"
         return BuffUid(given_by, applied_to, name)
 
     @classmethod

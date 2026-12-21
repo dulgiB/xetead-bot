@@ -130,6 +130,9 @@ class BattlefieldContext:
         # 캐릭터. 밀어내기·끌어오기·admin 강제 이동처럼 남이 옮긴 경우는 빠진다
         # — "이동을 선언한" 캐릭터를 가리는 조건이 읽는다.
         self.move_declared_this_round: set[CharacterId] = set()
+        # 캐릭터의 가장 최근 이동이 출발한 열. 이동 반응(ON_ENEMY_MOVE)은 이동이
+        # 끝난 뒤에 불리므로, 지나온 경로를 보는 효과가 출발 열을 여기서 읽는다.
+        self.last_move_origin: dict[CharacterId, BattlefieldColumnIndex] = {}
         # 이번 라운드에 답글에서 효과 예고 줄을 이미 보여 준 스킬 id. 같은
         # 스킬을 여러 번 선언해도 설명이 반복되지 않게 한다.
         self.previewed_skill_ids: set[str] = set()
@@ -851,6 +854,7 @@ class BattlefieldContext:
         if empty_slot is None:
             raise CommandValidationError(error_too_many_characters(to_position))
 
+        self.last_move_origin[char_id] = self.find_character_position(char_id)
         self._remove_from_position_map(char_id)
         for column in occupied:
             self.position_map[char.faction][column][empty_slot] = char_id

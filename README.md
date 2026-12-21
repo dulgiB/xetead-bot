@@ -583,6 +583,7 @@ SSH로 붙어 체크아웃을 갱신하고 `bot` 컨테이너를 재빌드·재�
 | `BuffAtk`                                | 공격력 수치 증가/감소                                 |
 | `BuffGivenDamage`                        | 주는 대미지 배율 변경                                 |
 | `BuffReceivedDamage`                      | 받는 대미지 배율 변경                                 |
+| `BuffReceivedDamagePerStack`              | 받는 대미지 `value_0`% × 스택 수(퍼센트 전용, `max_stack`과 함께 등록) |
 | `BuffReceivedDamageMark`                  | `BuffReceivedDamage`와 동작 동일, 별도 클래스(같은 부여자가 같은 대상에게 `BuffReceivedDamage` 기반 디버프를 동시에 걸 때 식별 충돌 방지용) |
 | `BuffGivenAndReceivedDamage`              | 주는 대미지와 받는 대미지를 함께 변경 (트레이드오프)                |
 | `BuffGivenDamageByLostHp`                 | 잃은 체력 비율 × `value`%만큼 적에게 주는 대미지 증가, 최대 `value_2`% ("1%당 0.5%"는 `value` 50). 체력은 대미지를 계산하는 순간의 값이고 1% 미만은 버린다 |
@@ -610,6 +611,8 @@ SSH로 붙어 체크아웃을 갱신하고 `bot` 컨테이너를 재빌드·재�
 | `BuffCounterDamageOnEnemyMove`            | 사거리 내 적이 이동할 때마다 반격 대미지 (대상 디버프 스택에 비례)     |
 | `BuffHealAndBuffStackOnDealingDamage`     | 대미지를 줄 때마다 그 대미지의 %만큼 자가 회복 + 조건 충족 시 참조 버프 1스택 부여 (버프_패시브 전용) |
 | `BuffReduceCostNextRound`                 | 다음 라운드 시작 시 1회, 코스트를 지정한 만큼 감소             |
+| `BuffColumnLockdown`                                  | 지정한 열을 저장해 두는 구역 디버프(`SkillEffectAddColumnLockdown`이 건다). 지속시간이 끝나는 라운드 종료에 대상이 그 열에 있으면 부여자 공격 굴림 × (`value_0` + 부여 때 정한 추가 계수 + 부여자의 `reference_buff_id` 스택 × 스택당 계수)% 대미지를 주고 부여자의 그 스택을 전부 걷는다. 스택당 계수는 `reference_buff_id` 버프 행의 `value_1`. 같은 열에 다시 걸어도 따로 하나 더 붙는다 |
+| `BuffLockdownExitStack`                               | "버프_패시브" 전용(트리거 `적 이동 시`). 적이 자신이 건 `BuffColumnLockdown` 열에서 구역이 아닌 열로 넘어갈 때마다(지나가는 칸마다 셈) `reference_buff_id`를 `value_0`스택 얻는다 |
 | `BuffDelayedColumnBurst`                              | 부여 시점 대상의 열을 저장해두는 디버프. 지속시간이 끝나는 라운드 종료 시점에 대상이 그 열에 그대로 있으면 부여자 공격 굴림 150% 대미지. 서로 다른 열로 부여되면 동시에 여러 개 유지 가능(재부여 판정에 열 값도 반영) |
 | `BuffStripBuffsOnHit`                     | 홀더에게 공격당한 대상의 버프(패시브·디버프·기타 제외)를 그 대미지 뒤에 모두 해제 (버프_패시브 전용) |
 | `BuffIgnoreTaunt`                         | 홀더의 모든 공격(기본 공격 포함)이 도발을 무시 (버프_패시브 전용) |

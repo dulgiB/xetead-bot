@@ -1481,6 +1481,10 @@ Google Sheets는 **서비스 계정당 분당 쓰기 60회**로 제한하고, �
 버프(조건만 다른 공격력 증가 — `BuffAtk`)는 `PARTITION_UID_BY_ID = True`로
 행마다 따로 유지한다. 같은 행을 다시 걸면 여전히 갱신이다.
 
+다시 걸 때 갱신하지 않고 언제나 하나 더 붙어야 하는 버프(만료 때 터지는 구역
+— `BuffColumnLockdown`)는 `ALWAYS_NEW_INSTANCE = True`를 켠다. 갱신하면 매
+라운드 같은 열에 다시 걸 때마다 만료가 밀려 영영 터지지 않는다.
+
 부여자가 전장의 캐릭터여야 동작하는 버프(부여자에게 공격을 유도하거나
 부여자의 스탯으로 대미지를 굴리는 것 — `BuffTaunt`/`BuffSacrifice`/
 `BuffDelayedColumnBurst`)는 `REQUIRES_GIVER_CHARACTER: ClassVar[bool] = True`를 켠다.

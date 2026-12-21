@@ -68,3 +68,17 @@ class BuffReceivedDamageMark(BuffReceivedDamage):
     상태에서 또 다른 BuffReceivedDamage 기반 디버프를 추가로 걸면 서로
     같은 버프로 오인되어 값이 덮어써진다. 한 캐릭터가 이런 조합을 동시에
     쓰는 경우 이 클래스를 대신 등록해 별도 식별자로 분리한다."""
+
+
+class BuffReceivedDamagePerStack(BuffReceivedDamage):
+    """받는 대미지 증감 × 스택 수. 적층형(max_stack)으로 등록한다."""
+
+    def create_event(self) -> ReceivedDamageModEvent:
+        if self.value_type != ValueType.PERCENT:
+            raise ValueError(self.value_type)
+        return ReceivedDamageModEvent(
+            condition=self.condition,
+            value=FloatValueModifier(
+                source_name=self.id, value=self.value * self.stack_count
+            ),
+        )

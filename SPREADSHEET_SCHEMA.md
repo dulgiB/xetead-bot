@@ -248,6 +248,8 @@
 | `SkillEffectAddBuff`                             | 대상에게 버프 부여                                                       |
 | `SkillEffectAddBuffIfTargetHasReferencedBuff`    | 대상이 reference_buff_id 버프를 이미 보유하고 있을 때만 buff_id 버프 부여(선행 디버프 요구 콤보) |
 | `SkillEffectAddBuffWithReferencedStackValue`     | holder의 reference_buff_id 버프 스택 수 × value%를 스냅샷한 수치로 buff_id 버프 부여. required_target_buff_id가 있으면 그 버프를 보유하고 아직 buff_id가 없는 대상에게만 |
+| `SkillEffectAddColumnLockdown`                   | 지정한 열마다 `buff_id` 구역 디버프(`BuffColumnLockdown`)를 적 진영 전원에게 부여. 지정한 열이 서로 하나도 붙어 있지 않으면 구역의 만료 계수가 `value`%p 오른다. `SkillTargetRuleDistinctColumns`와 함께 쓴다 |
+| `SkillEffectDamageConsumingHolderStack`          | 시전자의 `buff_id` 적층 버프를 전부 소모하고 공격 굴림 × (`value` + 소모한 스택 × 스택당 계수)% 대미지. 스택당 계수는 `buff_id` 버프 행의 `value_1`. 스택이 없어도 `value`%로 쓸 수 있다 |
 | `SkillEffectAddBuffAtTargetColumn`               | 대상의 현재 위치(열)를 스냅샷한 수치로 buff_id 버프 부여(부여 이후 대상이 이동해도 이미 부여된 버프의 수치는 갱신되지 않음) |
 | `SkillEffectAddBuffPerDamagedColumn`             | holder 기준 좌우 value열(자신의 열 포함) 중 이번 라운드에 아군이 피격된 **열의 개수**만큼 buff_id 스택 부여(한 열에서 여러 명이 맞아도 1스택). value는 수치가 아니라 반경. 패시브 전용 — 라운드 확정 후에 평가된다 |
 | `SkillEffectRemoveDebuffs`                       | 대상의 패시브가 아닌 디버프를 전부 제거                                         |
