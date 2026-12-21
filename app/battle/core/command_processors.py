@@ -71,7 +71,6 @@ from battle.objects.define import (
 from battle.objects.extensions import get_total_cost
 from battle.objects.models import CharacterId, ValueWithModifiers
 from battle.objects.skill.models import Skill, landing_column
-from battle.objects.skill.target_functions import SkillTargetRuleAllyColumn
 
 if TYPE_CHECKING:
     from battle.core.round_manager import RoundManager
@@ -586,9 +585,11 @@ def try_expansion_if_valid(
                         error_attack_position_too_far(destination)
                     )
 
-        # 아군 열 광역(SkillTargetRuleAllyColumn)은 버프·회복만 주는 경우가
-        # 많아 아래 대미지 검증에 걸리지 않는다. 지정한 열마다 사거리를 본다.
-        for column in [] if joint_part else _ally_column_inputs(user, original_part):
+        # 아군 열 광역·빈 열에도 효과를 거는 열 지정은 아래 대미지 검증에 걸리지
+        # 않는 열이 있다. 지정한 열마다 사거리를 본다.
+        for column in (
+            [] if joint_part else _range_checked_column_inputs(user, original_part)
+        ):
             if not is_reachable_between(
                 columns_for_span(user_pos, user.span), (column,), effective_range
             ):
@@ -807,15 +808,15 @@ def _area_center_column(
     )
 
 
-def _ally_column_inputs(
+def _range_checked_column_inputs(
     user: "CombatCharacter", part: Optional[CommandPart]
 ) -> list[BattlefieldColumnIndex]:
-    """아군 열 광역(SkillTargetRuleAllyColumn) 스킬 파트면 지정한 열 목록,
-    아니면 빈 목록. 열마다 시전자 사거리 안이어야 한다."""
+    """열마다 사거리를 보는 규칙(range_checked_per_column)의 스킬 파트면 지정한
+    열 목록, 아니면 빈 목록."""
     if not isinstance(part, CommandPart) or part.type_ != ActionType.SKILL:
         return []
     skill = next((s for s in user.skills if s.data.id == part.skill_id), None)
-    if skill is None or not isinstance(skill.target_rule, SkillTargetRuleAllyColumn):
+    if skill is None or not skill.target_rule.range_checked_per_column:
         return []
     return [t for t in part.targets if isinstance(t, BattlefieldColumnIndex)]
 

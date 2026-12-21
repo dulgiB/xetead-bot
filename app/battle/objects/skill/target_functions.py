@@ -6,6 +6,7 @@ from battle.exceptions import (
     CommandValidationError,
     error_character_target_required,
     error_column_target_required,
+    error_distinct_columns_required,
     error_invalid_command_format,
     error_invalid_move_destination,
     error_self_target_not_allowed,
@@ -31,6 +32,10 @@ class SkillTargetRule(abc.ABC):
     # 뜻하는지. 그런 규칙은 입력을 하나만 받으므로 대상 수 검증과 "대상 추가"
     # 모드가 그 값을 쓰면 안 된다.
     target_count_is_area: ClassVar[bool] = False
+    # 지정한 열마다 시전자 사거리 안인지 보는지. 대미지 대상 검증은 캐릭터가
+    # 있는 열만 보므로, 빈 열에도 효과를 거는 규칙은 이걸 켜야 사거리 제한이
+    # 생긴다(command_processors._range_checked_column_inputs()).
+    range_checked_per_column: ClassVar[bool] = False
 
     target_count: int = 1
 
@@ -89,6 +94,26 @@ class SkillTargetRuleColumn(SkillTargetRule):
 
 
 @dataclass(frozen=True)
+class SkillTargetRuleDistinctColumns(SkillTargetRuleColumn):
+    """서로 다른 열을 정확히 target_count개 지정하는 적 진영 열 광역. 빈 열에도
+    효과(구역 디버프 등)를 거는 스킬용이라 열마다 사거리를 본다."""
+
+    range_checked_per_column: ClassVar[bool] = True
+
+    def get_targets(
+        self, targets: list[BattlefieldColumnIndex | CharacterId]
+    ) -> list[CharacterId]:
+        columns = [t for t in targets if isinstance(t, BattlefieldColumnIndex)]
+        if len(columns) == len(targets) and (
+            len(set(columns)) != len(columns) or len(columns) != self.target_count
+        ):
+            raise CommandValidationError(
+                error_distinct_columns_required(self.target_count)
+            )
+        return super().get_targets(targets)
+
+
+@dataclass(frozen=True)
 class SkillTargetRuleColumnRange(SkillTargetRule):
     """
     사용자의 사거리 내 열 1개를 지정하면, 그 열을 중심으로 좌우
@@ -143,6 +168,8 @@ class SkillTargetRuleAllyColumn(SkillTargetRule):
 
     ex. 자신의 사거리 내 아군 열 하나를 지정해 그 열의 아군 전체에게 버프 부여
     """
+
+    range_checked_per_column: ClassVar[bool] = True
 
     def get_targets(
         self, targets: list[BattlefieldColumnIndex | CharacterId]

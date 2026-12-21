@@ -131,6 +131,10 @@ def error_column_target_required() -> str:
     )
 
 
+def error_distinct_columns_required(count: int) -> str:
+    return f"이 스킬은 서로 다른 열 {count}개를 지정해야 합니다."
+
+
 def error_character_target_required() -> str:
     return (
         "이 스킬은 대상으로 캐릭터를 지정해야 합니다."
