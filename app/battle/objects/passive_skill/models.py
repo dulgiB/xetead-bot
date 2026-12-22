@@ -5,7 +5,11 @@ from typing import Optional
 
 from battle.objects.buff.buff_events import BuffEvent
 from battle.objects.buff.models import PassiveBuffData
-from battle.objects.define import MAX_PASSIVE_EFFECT_COUNT, FactionType
+from battle.objects.define import (
+    MAX_PASSIVE_EFFECT_COUNT,
+    BuffApplyTiming,
+    FactionType,
+)
 from battle.objects.models import BuffUid, CharacterId
 from battle.objects.skill.models import SkillEffectBase, parse_skill_effect
 from utils.spreadsheet_row import SpreadsheetRow
@@ -89,6 +93,10 @@ class PassiveSkillData:
     description: str
     # 버프 모디파이어 경로. effects와 동시에 채워질 수 있다(상호 배타적이지 않음).
     buff_mod_event: Optional[BuffEvent] = None
+    # buff_mod_event를 만든 버프 클래스의 타이밍. 반응형이면 trigger 대신 이
+    # 타이밍으로 등록한다(PassiveSkillWrapperBuff.timing) — 그래야 한 패시브가
+    # trigger로는 효과(effects)를, 버프 모디파이어로는 다른 사건을 받을 수 있다.
+    buff_mod_timing: Optional[BuffApplyTiming] = None
 
     @property
     def is_field_effect(self) -> bool:
@@ -101,6 +109,7 @@ class PassiveSkillData:
         cls, data: SpreadsheetRow, passive_buff_dict: dict[str, PassiveBuffData]
     ) -> "PassiveSkillData":
         buff_mod_event: Optional[BuffEvent] = None
+        buff_mod_timing: Optional[BuffApplyTiming] = None
         top_buff_id_raw = data.get("buff_id") or None
         top_buff_id = str(top_buff_id_raw) if top_buff_id_raw is not None else None
         if top_buff_id:
@@ -123,6 +132,7 @@ class PassiveSkillData:
                 reference_buff_id=passive_buff_data.reference_buff_id,
             )
             buff_mod_event = template.create_event()
+            buff_mod_timing = template.timing
 
         effects: list[SkillEffectBase] = []
         for i in range(MAX_PASSIVE_EFFECT_COUNT):
@@ -136,6 +146,7 @@ class PassiveSkillData:
             target_type=PassiveSkillTargetType(data["target_type"]),
             effects=effects,
             buff_mod_event=buff_mod_event,
+            buff_mod_timing=buff_mod_timing,
             description=str(data.get("description", "")),
         )
 

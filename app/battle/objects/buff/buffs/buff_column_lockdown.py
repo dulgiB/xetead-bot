@@ -116,6 +116,9 @@ class ColumnLockdownExpireEvent(BuffEvent):
                 coefficient_value=self.base_coefficient
                 + self.bonus_coefficient
                 + per_stack * stack,
+                # 공격이 아니라 구역이 터지는 것이라, 부여자의 "공격할 때" 패시브가
+                # 스택을 걷은 직후 다시 쌓지 않게 한다.
+                triggers_given_damage_passives=False,
                 triggers_received_damage_passives=False,
                 source_label=f"{self.buff_label}: {attacker_or_target.name}",
             )

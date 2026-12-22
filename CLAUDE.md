@@ -592,6 +592,10 @@ FIXED 값이나 커스텀 `roll_display`가 필요한 대미지(`BuffDamageOverT
   가른다 — 한쪽 타이밍에 몰아넣으면 다른 쪽이 한 라운드씩 밀리기 때문이다
   (그 라운드의 피격을 경감할 버프는 `ON_ENEMY_POST_ACTION`에, 그 라운드의
   피격 결과를 읽는 효과는 `ON_ENEMY_POST_ACTION_RESOLVED`에 걸려야 한다).
+  `buff_mod` 역할은 버프 클래스 자체가 반응형 타이밍(적 이동 시 등)이면
+  `trigger`와 무관하게 그 타이밍으로 등록된다(`PassiveSkillData.buff_mod_timing`).
+  그래서 한 패시브가 `trigger`로는 효과를, 버프 모디파이어로는 다른 사건을 받을
+  수 있다("공격할 때 스택 + 적이 이동할 때 스택").
 - **`PassiveSkillTargetType`**: `SELF`/`SAME_COLUMN_ALLIES`/
   `SELF_AND_SAME_COLUMN_ALLIES`/`SELF_AND_ADJACENT_COLUMN_ALLIES`/
   `ALL_ALLIES`/`ATTACKER_OR_TARGET`/`LOWEST_HP_ALLY`. `_resolve_targets()`가
