@@ -1839,7 +1839,9 @@ class MastodonBotListener(StreamListener):
         반환값은 마지막으로 올린 게시물이고, 올린 것이 없으면 None이다."""
         if not calc_text:
             return None
-        calc_chunks = _split_for_post(calc_text, len(prefix))
+        # Mastodon은 spoiler_text와 본문을 합쳐 한도를 센다. 조각 수는 나눠 봐야
+        # 알 수 있으므로 번호 자리를 늘 비워 둔다.
+        calc_chunks = _split_for_post(calc_text, len(prefix) + len(f"{label}(99)"))
         multiple = len(calc_chunks) > 1
         reply_to = in_reply_to_id
         calc_status: Optional[dict] = None
