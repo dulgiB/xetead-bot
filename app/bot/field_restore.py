@@ -481,6 +481,11 @@ def _restore_practice_battle(
         if CharacterId(name) in context.characters
     }
     manager.set_phase_for_restore(phase, first_mover, second_mover, declared)
+    context.damaged_this_round = {
+        CharacterId(name)
+        for name in meta.get("damaged_this_round") or []
+        if CharacterId(name) in context.characters
+    }
 
     # 이 함수 위쪽에서 캐릭터 배치용 `side`(SideType)를 이미 쓰고 있으므로
     # 여기서는 이름을 달리한다 — 같은 이름을 재사용하면 mypy가 먼저 추론한

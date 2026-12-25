@@ -3,6 +3,8 @@
 
 import os
 
+import pytest
+
 os.environ.setdefault("ADMIN_MASTODON_ID", "test-admin")
 os.environ.setdefault("WORLD_MASTODON_ID", "test-world")
 
@@ -99,3 +101,15 @@ def test_long_game_post_is_split_instead_of_truncated():
     assert "대상_59" in mains[-1]["status"]
     assert not any(c["status"].endswith("…") for c in mains)
     assert calls[-1]["in_reply_to_id"] == last["id"]
+
+
+@pytest.mark.parametrize("length", [476, 478, 1200])
+def test_buff_list_followup_counts_spoiler_text_toward_limit(length: int):
+    description = "\n".join("가" * (length // 2))
+    calls, _ = _post(_ps(description), "◊ [2라운드] 선공")
+
+    followups = calls[1:]
+    assert all(
+        len(c["spoiler_text"]) + len(c["status"]) <= _MAX_POST_LENGTH for c in followups
+    )
+    assert sum(c["status"].count("가") for c in followups) == length // 2

@@ -19,7 +19,11 @@ from battle.practice.define import (  # noqa: E402
 )
 from bot import field_restore  # noqa: E402
 from bot.log_sheets import FieldBattleType, FieldRow  # noqa: E402
-from bot.main import BotState, MastodonBotListener  # noqa: E402
+from bot.main import (  # noqa: E402
+    BotState,
+    MastodonBotListener,
+    _practice_field_meta,
+)
 from helpers import get_test_preset  # noqa: E402
 from mastodon.types_base import MaybeSnowflakeIdType  # noqa: E402
 from test_bot_admin import _FakeMastodon  # noqa: E402
@@ -370,6 +374,32 @@ def test_restore_duel_keeps_full_hp_and_no_round_limit():
     # 자진 기권해 필드에 없는 캐릭터도 기권 시점의 피해로 정산 대상에 남아야 한다.
     assert ps.roster_by_side[SideType.SIDE_1] == ["1팀캐릭터", "기권한캐릭터"]
     assert ps.temp_damage_taken() == ({"1팀캐릭터": 45, "기권한캐릭터": 30}, [])
+
+
+def test_restore_practice_battle_keeps_damage_records():
+    """라운드 도중 재기동해도 라운드 종료 때 피격을 읽는 효과가 이어지게 한다.
+    필드에 없는 캐릭터의 기록은 버린다."""
+    preset = get_test_preset("대련캐")
+    state = _make_state({"대련캐": preset})
+    row = FieldRow(
+        field_id="duel-damaged",
+        battle_type=FieldBattleType.DUEL,
+        round_n=2,
+        phase=PracticeRoundPhase.SECOND_MOVER_ACTION.value,
+        characters=[{"name": "대련캐", "faction": "아군", "position": 1}],
+        meta={
+            "active_post_id": 654,
+            "first_mover": SideType.SIDE_2.value,
+            "second_mover": SideType.SIDE_1.value,
+            "damaged_this_round": ["대련캐", "빠진캐"],
+        },
+    )
+
+    field_restore._restore_practice_battle(state, row, {}, {}, {}, {})
+
+    ps = state.practices[654]
+    assert ps.context.damaged_this_round == {CharacterId("대련캐")}
+    assert _practice_field_meta(ps)["damaged_this_round"] == ["대련캐"]
 
 
 def test_restore_practice_battle_fails_when_active_post_id_missing():

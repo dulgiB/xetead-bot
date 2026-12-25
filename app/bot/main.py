@@ -223,6 +223,11 @@ def _practice_field_meta(ps: PracticeBattleState) -> dict:
         # 넘어가므로, 복원 시 이 목록이 비어 있으면 이미 행동한 캐릭터가 같은
         # 페이즈에 한 번 더 행동할 수 있게 된다.
         "declared": [c.name for c in ps.manager.declared_this_phase],
+        # 라운드 종료 때 "이번 라운드에 누가 맞았는가"를 읽는 효과가 있어, 라운드
+        # 도중 재기동해도 피격 기록이 남아야 한다.
+        "damaged_this_round": sorted(
+            c.name for c in ps.context.damaged_this_round if c in ps.context.characters
+        ),
         # 승패 비율의 분모. 필드에서 빠진 캐릭터는 복원 대상에 없으므로
         # 복원 후 다시 계산하면 값이 달라진다.
         "initial_max_hp": {
@@ -1839,7 +1844,9 @@ class MastodonBotListener(StreamListener):
         반환값은 마지막으로 올린 게시물이고, 올린 것이 없으면 None이다."""
         if not calc_text:
             return None
-        calc_chunks = _split_for_post(calc_text, len(prefix))
+        # Mastodon은 spoiler_text와 본문을 합쳐 한도를 센다. 조각 수는 나눠 봐야
+        # 알 수 있으므로 번호 자리를 늘 비워 둔다.
+        calc_chunks = _split_for_post(calc_text, len(prefix) + len(f"{label}(99)"))
         multiple = len(calc_chunks) > 1
         reply_to = in_reply_to_id
         calc_status: Optional[dict] = None
