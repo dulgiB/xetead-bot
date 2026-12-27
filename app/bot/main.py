@@ -1429,7 +1429,8 @@ class MastodonBotListener(StreamListener):
             return
 
         # 9. [판정/스탯] — 독립 판정 (어떤 맥락에서도 사용 가능).
-        # [판정+/스탯]이면 키워드 보정이 붙는다.
+        # [판정+/스탯]이면 키워드 보정이 붙는다. [NdM]을 함께 적었으면 두 결과를
+        # 한 답글로 보낸다.
         roll_command = parse_roll_command(text)
         if roll_command is not None:
             stat_name, keyword_boost = roll_command
@@ -1440,8 +1441,14 @@ class MastodonBotListener(StreamListener):
                 keyword_boost=keyword_boost,
                 target=self._find_roll_target(in_reply_to_id),
             )
+            log_infos = [log_info]
+            if dice_command is not None and acct in state.noncombat_char_dict:
+                dice_response, dice_log_info = handle_dice(acct, *dice_command, state)
+                response = f"{dice_response}\n{response}"
+                log_infos.insert(0, dice_log_info)
             reply_status = self._reply(status_id, acct, visibility, response)
-            _persist_noncombat_log(state, log_info, str(reply_status["id"]))
+            for info in log_infos:
+                _persist_noncombat_log(state, info, str(reply_status["id"]))
             return
 
         # 10. [의뢰] — 일일 의뢰 시작
