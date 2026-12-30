@@ -7,7 +7,7 @@
 
 "로그_전투"/"로그_비전투"는 `DB_SPREADSHEET_KEY`가 아니라 별도의
 `LOG_SPREADSHEET_KEY` 스프레드시트에 기록되며, 운영/테스트 배포가 이
-스프레드시트를 공유한다 — 워크시트 이름 자체를 `_is_test_instance()`로
+스프레드시트를 공유한다 — 워크시트 이름 자체를 `is_test_instance()`로
 분기해("테스트_로그_전투"/"테스트_로그_비전투" vs "로그_전투"/"로그_비전투")
 서로의 로그가 섞이지 않게 한다.
 """
@@ -20,7 +20,6 @@ from datetime import datetime, timezone
 from enum import Enum
 from collections.abc import Callable, Iterable, Sequence
 from typing import TYPE_CHECKING, Optional
-from urllib.parse import urlparse
 
 import gspread
 from gspread.utils import ValueInputOption, absolute_range_name, rowcol_to_a1
@@ -32,6 +31,7 @@ from battle.objects.models import CharacterId
 from battle.objects.passive_skill.passive_skill import PassiveSkillWrapperBuff
 
 from bot import bio_hp_sync, sheet_writer
+from bot.instance import is_test_instance
 from bot.noncombat_state import InvestigationSession
 from bot.sheet_cache import SheetCache
 from utils.spreadsheet_bool import parse_spreadsheet_bool
@@ -100,22 +100,9 @@ _FIELD_HEADERS = [
     "meta_json",
 ]
 
-_TEST_MASTODON_HOST = "test.xetead.quest"
-
-
-def _is_test_instance() -> bool:
-    """MASTODON_API_BASE_URL 호스트로 이 프로세스가 테스트 배포인지 판단한다.
-
-    "로그_전투"/"로그_비전투"는 운영과 테스트가 같은 스프레드시트
-    (`LOG_SPREADSHEET_KEY`)를 공유하므로, 워크시트 이름 자체를 분리해야
-    테스트 트래픽이 실제 운영 로그에 섞이지 않는다.
-    """
-    return urlparse(os.environ.get("MASTODON_API_BASE_URL", "")).hostname == (
-        _TEST_MASTODON_HOST
-    )
-
-
-_LOG_SHEET_PREFIX = "테스트_" if _is_test_instance() else ""
+# "로그_전투"/"로그_비전투"는 운영과 테스트가 같은 스프레드시트를 공유하므로,
+# 워크시트 이름을 분리해야 테스트 트래픽이 운영 로그에 섞이지 않는다.
+_LOG_SHEET_PREFIX = "테스트_" if is_test_instance() else ""
 
 _BATTLE_LOG_SHEET = f"{_LOG_SHEET_PREFIX}로그_전투"
 _BATTLE_LOG_HEADERS = [
