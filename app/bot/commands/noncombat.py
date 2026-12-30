@@ -21,7 +21,11 @@ from spreadsheets.models.noncombat import (
     NoncombatCharacterDataFromSpreadsheet,
     NoncombatStatType,
 )
-from spreadsheets.models.quest import DailyQuestSuccessType
+from spreadsheets.models.quest import (
+    DailyQuestContentData,
+    DailyQuestResultMessageData,
+    DailyQuestSuccessType,
+)
 from utils.name_matching import (
     find_matching_key,
     find_name_or_alias,
@@ -875,6 +879,23 @@ def handle_bag(acct: str, state: "BotState") -> tuple[str, Optional[NoncombatLog
 # ---------------------------------------------------------------------------
 
 
+# 전용 항목이 있는 캐릭터에게 일반 항목 대신 전용 항목을 뽑아 줄 확률.
+# 전부 한 풀에 섞으면 일반 항목 수에 묻혀 전용 항목이 거의 나오지 않고, 항상
+# 전용만 주면 매일 같은 내용이 반복된다.
+_DAILY_QUEST_SPECIAL_CHANCE = 0.5
+
+
+def _pick_daily_quest_entry[T: (DailyQuestContentData, DailyQuestResultMessageData)](
+    entries: list[T], acct: str
+) -> Optional[T]:
+    """acct가 받을 수 있는 항목 중 하나를 뽑는다. 받을 항목이 없으면 None."""
+    general = [e for e in entries if not e.special_for]
+    special = [e for e in entries if acct in e.special_for]
+    if special and (not general or random.random() < _DAILY_QUEST_SPECIAL_CHANCE):
+        return random.choice(special)
+    return random.choice(general) if general else None
+
+
 def handle_daily_quest_start(
     acct: str, state: "BotState"
 ) -> tuple[str, Optional[NoncombatLogInfo]]:
@@ -897,13 +918,14 @@ def handle_daily_quest_start(
             command_text=command_text, result=msg, error_trace=traceback.format_exc()
         )
 
-    if not (pools.client_categories and pools.client_names and pools.quest_contents):
+    quest = _pick_daily_quest_entry(pools.quest_contents, acct)
+    if not pools.client_categories or not pools.client_names or quest is None:
         msg = "◊ 현재 받을 수 있는 의뢰가 없습니다."
         return msg, NoncombatLogInfo(command_text=command_text, result=msg)
 
     client_category = random.choice(pools.client_categories)
     client_name = random.choice(pools.client_names)
-    quest_content = random.choice(pools.quest_contents)
+    quest_content = quest.text
 
     state.noncombat.daily_quest_mid[acct] = DailyQuestMidState(bot_reply_post_id=0)
 
@@ -977,8 +999,10 @@ def handle_daily_quest_roll(
         result_messages = load_daily_quest_result_messages(
             state.spreadsheet, cache=state.sheet_cache
         )
-        pool = [m for m in result_messages if m.success_type == success_type]
-        message = random.choice(pool).message if pool else None
+        picked = _pick_daily_quest_entry(
+            [m for m in result_messages if m.success_type == success_type], acct
+        )
+        message = picked.message if picked else None
     except Exception:
         message = None
 

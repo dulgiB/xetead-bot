@@ -33,3 +33,20 @@ def test_only_active_rows_are_loaded():
         (DailyQuestSuccessType.GREAT_SUCCESS, "켜짐"),
         (DailyQuestSuccessType.SUCCESS, "문자열 켜짐"),
     ]
+
+
+def test_special_for_is_split_and_optional():
+    rows = [
+        {
+            "success_type": "성공",
+            "message": "전용",
+            "active": True,
+            "special_for": "user1, user2",
+        },
+        {"success_type": "성공", "message": "일반", "active": True, "special_for": ""},
+        {"success_type": "성공", "message": "컬럼 없음", "active": True},
+    ]
+
+    messages = load_daily_quest_result_messages(_FakeSpreadsheet(rows))
+
+    assert [m.special_for for m in messages] == [("user1", "user2"), (), ()]

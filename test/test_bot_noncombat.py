@@ -43,6 +43,7 @@ from helpers import get_test_preset  # noqa: E402
 from spreadsheets.inventory import Inventory  # noqa: E402
 from spreadsheets.models.noncombat import NoncombatCharacterDataFromSpreadsheet  # noqa: E402
 from spreadsheets.models.quest import (  # noqa: E402
+    DailyQuestContentData,
     DailyQuestPools,
     DailyQuestResultMessageData,
     DailyQuestSuccessType,
@@ -102,7 +103,10 @@ def _daily_quest_pools(
     return DailyQuestPools(
         client_categories=list(client_categories),
         client_names=list(client_names),
-        quest_contents=list(quest_contents),
+        quest_contents=[
+            q if isinstance(q, DailyQuestContentData) else DailyQuestContentData(q)
+            for q in quest_contents
+        ],
     )
 
 
@@ -1555,6 +1559,74 @@ def test_daily_quest_start_unavailable_when_any_pool_empty(monkeypatch):
     result, log_info = handle_daily_quest_start(acct, state)
 
     assert "받을 수 있는 의뢰가 없습니다" in result
+
+
+def _start_with_contents(monkeypatch, acct, contents, roll=0.0):
+    monkeypatch.setattr(
+        noncombat_module,
+        "load_daily_quest_pools",
+        lambda spreadsheet, cache=None: _daily_quest_pools(quest_contents=contents),
+    )
+    monkeypatch.setattr(random, "random", lambda: roll)
+    return handle_daily_quest_start(acct, _make_state(acct))[0]
+
+
+_MIXED_CONTENTS = (
+    DailyQuestContentData("일반 의뢰를 맡겼다"),
+    DailyQuestContentData("전용 의뢰를 맡겼다", special_for=("user1", "user3")),
+)
+
+
+def test_daily_quest_special_content_reaches_only_listed_characters(monkeypatch):
+    assert "전용 의뢰" in _start_with_contents(monkeypatch, "user1", _MIXED_CONTENTS)
+    assert "일반 의뢰" in _start_with_contents(monkeypatch, "user2", _MIXED_CONTENTS)
+
+
+def test_daily_quest_listed_character_can_still_get_general_content(monkeypatch):
+    reply = _start_with_contents(monkeypatch, "user1", _MIXED_CONTENTS, roll=0.99)
+    assert "일반 의뢰" in reply
+
+
+def test_daily_quest_only_special_content_active(monkeypatch):
+    """전용 의뢰만 켜져 있으면 대상자는 항상 받고, 나머지는 받을 의뢰가 없다."""
+    contents = _MIXED_CONTENTS[1:]
+    assert "전용 의뢰" in _start_with_contents(monkeypatch, "user1", contents, 0.99)
+    assert "받을 수 있는 의뢰가 없습니다" in _start_with_contents(
+        monkeypatch, "user2", contents
+    )
+
+
+@pytest.mark.parametrize(
+    ("acct", "roll", "expected"),
+    [
+        ("user1", 0.0, "전용 결과"),
+        ("user1", 0.99, "일반 결과"),
+        ("user2", 0.0, "일반 결과"),
+    ],
+)
+def test_daily_quest_special_result_message(monkeypatch, acct, roll, expected):
+    state = _make_state(acct)
+    monkeypatch.setattr(
+        noncombat_module, "update_character_quest_date", lambda *a, **k: None
+    )
+    great = DailyQuestSuccessType.GREAT_SUCCESS
+    monkeypatch.setattr(
+        noncombat_module,
+        "load_daily_quest_result_messages",
+        lambda spreadsheet, cache=None: [
+            DailyQuestResultMessageData(great, "일반 결과"),
+            DailyQuestResultMessageData(great, "전용 결과", special_for=("user1",)),
+            DailyQuestResultMessageData(
+                DailyQuestSuccessType.SUCCESS, "다른 유형", special_for=("user1",)
+            ),
+        ],
+    )
+    monkeypatch.setattr(random, "randint", lambda a, b: 6)
+    monkeypatch.setattr(random, "random", lambda: roll)
+
+    result, _log_info = handle_daily_quest_roll(acct, "육체", state)
+
+    assert f"대성공! {expected}" in result
 
 
 def test_investigation_venue_choice_free_explore_without_quests(monkeypatch):

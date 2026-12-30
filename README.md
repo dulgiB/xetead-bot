@@ -191,8 +191,13 @@ SSH로 붙어 체크아웃을 갱신하고 `bot` 컨테이너를 재빌드·재�
 | `client_name_active`      | 이 `client_name` 값을 뽑기 대상에 포함할지 (`TRUE`/`FALSE`)                                        |
 | `quest_content`           | 봇이 그대로 출력할 의뢰 내용                                                                       |
 | `quest_content_active`    | 이 `quest_content` 값을 뽑기 대상에 포함할지 (`TRUE`/`FALSE`)                                      |
+| `quest_content_special_for` (선택) | 이 `quest_content`를 받을 수 있는 캐릭터 acct(`mastodon_id`) 목록, 쉼표 구분(다중 선택 드롭다운 가능). 비워 두면 누구에게나 나온다. 같은 행의 `client_category`/`client_name`에는 걸리지 않는다 |
 
-세 풀 중 하나라도 active인 값이 하나도 없으면 의뢰를 제공하지 않는다.
+`quest_content_special_for`에 적힌 캐릭터가 `[의뢰]`를 보내면 절반의 확률로 전용
+의뢰 중에서, 나머지는 일반 의뢰 중에서 뽑는다. 둘 중 한쪽만 켜져 있으면 그쪽에서
+뽑는다. 적히지 않은 캐릭터에게는 전용 의뢰가 나오지 않는다.
+
+세 풀 중 하나라도 뽑을 수 있는 active 값이 없으면 의뢰를 제공하지 않는다.
 `{client_category} {client_name} {quest_content} 의뢰를 맡겼다`로 이어붙여
 출력한다.
 
@@ -203,6 +208,11 @@ SSH로 붙어 체크아웃을 갱신하고 `bot` 컨테이너를 재빌드·재�
 | `success_type` | 성공 유형: `대성공` (합계 ≥ 7) / `성공` (합계 ≥ 5) / `아슬아슬한 성공` (합계 < 5) |
 | `message`      | 해당 유형에서 랜덤으로 선택될 메시지 텍스트 (`success_type`은 붙이지 않는다 — 봇이 항상 `{success_type}! ` 접두어를 붙여 출력) |
 | `active`       | 이 메시지를 뽑기 대상에 포함할지 (체크박스, `TRUE`/`FALSE`)                                    |
+| `special_for` (선택) | 이 메시지를 볼 수 있는 캐릭터 acct 목록. 형식과 뽑는 확률은 일일 의뢰 시트의 `quest_content_special_for`와 같다 |
+
+전용 메시지는 같은 `success_type` 안에서만 고르며, 어떤 의뢰를 받았는지는 보지
+않는다. 전용 의뢰가 아니었던 날에도 나올 수 있으므로 특정 의뢰 내용을 전제로
+쓰지 않는다.
 
 체크되지 않은 행은 읽지 않는다. 같은 `success_type`의 active 행이 여러 개 있으면 그 중 하나가 무작위로 선택된다. 해당 유형의 행이 없으면 메시지 없이 `success_type!`만 출력된다.
 
