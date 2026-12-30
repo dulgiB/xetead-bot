@@ -15,10 +15,13 @@ from spreadsheets.inventory import Inventory
 from spreadsheets.models.combat import CombatCharacterDataFromSpreadsheet
 from spreadsheets.models.noncombat import NoncombatCharacterDataFromSpreadsheet
 from spreadsheets.models.quest import (
+    DailyQuestContentData,
     DailyQuestPools,
     DailyQuestResultMessageData,
     QuestData,
     QuestLocationData,
+    parse_acct_list,
+    parse_weight,
 )
 from utils.spreadsheet_bool import parse_spreadsheet_bool
 
@@ -406,22 +409,34 @@ def load_daily_quest_pools(
     `xxx`(값), `xxx_active`(TRUE/FALSE) 쌍으로만 유효하며, 서로 다른
     컬럼 쌍끼리는 같은 행에 있어도 대응 관계가 없다 — 값이 있고
     `xxx_active`가 TRUE인 행만 각자의 풀에 담는다.
+    `quest_content_special_for`/`quest_content_weight`(선택 컬럼)는 같은 행의
+    quest_content에만 걸리고, 비중이 0인 의뢰는 담지 않는다.
     """
     ws = _worksheet(spreadsheet, "일일 의뢰", cache)
     records = ws.get_all_records(value_render_option=_UNFORMATTED)
 
-    def _pool(value_col: str, active_col: str) -> list[str]:
+    def _active_rows(value_col: str) -> list[dict]:
         return [
-            str(r[value_col])
+            r
             for r in records
             if str(r.get(value_col, "") or "")
-            and parse_spreadsheet_bool(r.get(active_col, False))
+            and parse_spreadsheet_bool(r.get(f"{value_col}_active", False))
         ]
 
     return DailyQuestPools(
-        client_categories=_pool("client_category", "client_category_active"),
-        client_names=_pool("client_name", "client_name_active"),
-        quest_contents=_pool("quest_content", "quest_content_active"),
+        client_categories=[
+            str(r["client_category"]) for r in _active_rows("client_category")
+        ],
+        client_names=[str(r["client_name"]) for r in _active_rows("client_name")],
+        quest_contents=[
+            DailyQuestContentData(
+                text=str(r["quest_content"]),
+                special_for=parse_acct_list(r.get("quest_content_special_for")),
+                weight=weight,
+            )
+            for r in _active_rows("quest_content")
+            if (weight := parse_weight(r.get("quest_content_weight"))) > 0
+        ],
     )
 
 
