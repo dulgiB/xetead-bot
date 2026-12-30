@@ -1652,6 +1652,52 @@ def test_daily_quest_special_result_message(monkeypatch, acct, roll, expected):
     assert f"대성공! {expected}" in result
 
 
+def _record_deactivated(monkeypatch) -> list[str]:
+    deactivated: list[str] = []
+    monkeypatch.setattr(
+        noncombat_module,
+        "deactivate_special_daily_quest_text",
+        lambda spreadsheet, entry, cache=None: deactivated.append(
+            getattr(entry, "text", None) or entry.message
+        ),
+    )
+    return deactivated
+
+
+def test_drawn_quest_is_passed_to_deactivation(monkeypatch):
+    deactivated = _record_deactivated(monkeypatch)
+
+    _start_with_contents(monkeypatch, "user1", _MIXED_CONTENTS)
+
+    assert deactivated == ["전용 의뢰를 맡겼다"]
+
+
+@pytest.mark.parametrize("save_fails", [False, True])
+def test_result_message_is_deactivated_only_when_roll_is_saved(monkeypatch, save_fails):
+    """저장에 실패하면 같은 게시물에 다시 판정하므로 그때 다시 나올 수 있어야 한다."""
+
+    def save(*args, **kwargs):
+        if save_fails:
+            raise RuntimeError("저장 실패")
+
+    deactivated = _record_deactivated(monkeypatch)
+    monkeypatch.setattr(noncombat_module, "update_character_quest_date", save)
+    monkeypatch.setattr(
+        noncombat_module,
+        "load_daily_quest_result_messages",
+        lambda spreadsheet, cache=None: [
+            DailyQuestResultMessageData(
+                DailyQuestSuccessType.GREAT_SUCCESS, "전용 결과", special_for=("user1",)
+            )
+        ],
+    )
+    monkeypatch.setattr(random, "randint", lambda a, b: 6)
+
+    handle_daily_quest_roll("user1", "육체", _make_state("user1"))
+
+    assert deactivated == ([] if save_fails else ["전용 결과"])
+
+
 def test_investigation_venue_choice_free_explore_without_quests(monkeypatch):
     state = _make_state("user1")
     session = _investigation_session(acct="user1")
