@@ -13,7 +13,6 @@ from battle.core.commands.parser import parse_character_command
 from battle.exceptions import CommandValidationError
 from battle.objects.buff.models import BuffData
 from battle.objects.define import (
-    KEYWORD_BOOST_HP_COST,
     BattlefieldColumnIndex,
     BuffType,
     FactionType,
@@ -31,6 +30,9 @@ from battle.objects.skill.effects import (
 )
 from battle.objects.skill.models import SkillData, keyword_config_error
 from helpers import get_test_preset
+from utils.game_config import GameConfig
+
+KEYWORD_BOOST_HP_COST = GameConfig().keyword_boost_hp_cost
 
 _CASTER = CharacterId("Bearer")
 _TARGET = CharacterId("Adversary")

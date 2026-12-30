@@ -1,19 +1,5 @@
 from enum import Enum
 
-# 결투가 끝나면 승패와 무관하게 참가자 전원이 그 결투에서 받은 임시 체력
-# 피해의 이 백분율만큼 실제 체력("캐릭터" 시트의 체력)을 잃는다. 결투는 최대
-# 체력 그대로 싸우므로, 전멸한 쪽은 최대 체력의 절반을 잃는다.
-#
-# 깎는 양은 내림한다 — 대련 임시 체력(PRACTICE_TEMP_HP_PERCENT)과 같은 기준이다.
-DUEL_SETTLEMENT_DAMAGE_PERCENT = 50
-
-# 대련의 임시 체력은 최대 체력의 이 백분율(내림)이다.
-PRACTICE_TEMP_HP_PERCENT = 80
-
-# 대련에서는 부활 페널티(받는 대미지 증가)를 이 백분율만큼만 받는다. 결투와
-# 상시전투는 본 전투와 같이 전부 받는다.
-PRACTICE_REVIVAL_PENALTY_PERCENT = 50
-
 
 class SideType(str, Enum):
     SIDE_1 = "1팀"
@@ -36,7 +22,8 @@ class PracticeBattleMode(str, Enum):
 
     @property
     def uses_full_hp(self) -> bool:
-        """임시 체력을 최대 체력 그대로 쓰는지(False면 PRACTICE_TEMP_HP_PERCENT)."""
+        """임시 체력을 최대 체력 그대로 쓰는지(False면
+        practice_temp_hp_percent)."""
         return self == PracticeBattleMode.DUEL
 
     @property

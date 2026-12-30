@@ -34,7 +34,7 @@ from bot.log_sheets import FieldBattleType, FieldRow, load_open_battle_rows
 from bot.noncombat_state import InvestigationSession
 from bot.practice_state import PracticeBattleState
 from bot.thread_index import normalize_post_id
-from bot.session import ATTACK_DICE_COUNT, BattleSession
+from bot.session import BattleSession
 
 if TYPE_CHECKING:
     from bot.main import BotState
@@ -344,7 +344,6 @@ def _restore_practice_prep(
         passive_skill_dict,
         item_dict,
         mode=mode,
-        milestone_n=ATTACK_DICE_COUNT,
     )
     # 게시물 id는 normalize_post_id()로 맞춘다 — 알림에서 받는 id도 같은
     # 모양으로 맞춰 다루므로, 메타의 문자열을 그대로 두면 복원된 세션이 어떤
@@ -426,7 +425,6 @@ def _restore_practice_battle(
         passive_skill_dict,
         item_dict,
         mode=mode,
-        milestone_n=ATTACK_DICE_COUNT,
     )
     manager = PracticeRoundManager(context)
 

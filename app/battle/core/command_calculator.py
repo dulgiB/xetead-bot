@@ -24,7 +24,6 @@ from battle.objects.field_effect.models import (
     is_field_effect_holder,
 )
 from battle.objects.define import (
-    KEYWORD_BOOST_ATTACK_BONUS,
     ActionType,
     BuffApplyTiming,
     BuffCountDeductCondition,
@@ -46,6 +45,7 @@ from battle.objects.models import (
     ValueWithModifiers,
 )
 from battle.objects.skill.define import SkillValueType
+from utils.game_config import current as game_config
 
 if TYPE_CHECKING:
     from battle.core.battlefield_context import BattlefieldContext
@@ -127,7 +127,9 @@ def _apply_keyword_boost_modifier(
         return
 
     if original_part.type_ == ActionType.ATTACK:
-        _add_flat_bonus(data_by_effect, KEYWORD_BOOST_ATTACK_BONUS, roll_only=True)
+        _add_flat_bonus(
+            data_by_effect, game_config().keyword_boost_attack_bonus, roll_only=True
+        )
         return
     if original_part.type_ != ActionType.SKILL:
         # 아이템 등은 try_expansion_if_valid()에서 이미 걸러진다.

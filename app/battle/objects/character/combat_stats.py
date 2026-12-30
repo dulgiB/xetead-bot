@@ -2,11 +2,11 @@ from typing import Optional
 
 from battle.objects.define import (
     REVIVAL_COUNT_FOR_EXTRA_COST,
-    REVIVAL_RECEIVED_DAMAGE_PERCENT_PER_COUNT,
     CombatStatType,
     MagicResistanceType,
 )
 from battle.objects.models import FloatValueModifier
+from utils.game_config import current as game_config
 
 
 class CombatStats:
@@ -257,6 +257,6 @@ class CombatStats:
             return None
         return FloatValueModifier(
             source_name=self._revival_count_source(),
-            value=revival_count * REVIVAL_RECEIVED_DAMAGE_PERCENT_PER_COUNT,
+            value=revival_count * game_config().revival_received_damage_percent,
             applies_to_fixed=True,
         )

@@ -23,7 +23,6 @@ from battle.core.command_processors import process_ally_command  # noqa: E402
 from battle.core.commands.parser import parse_character_command  # noqa: E402
 from battle.exceptions import CommandValidationError  # noqa: E402
 from battle.objects.define import (  # noqa: E402
-    KEYWORD_BOOST_HP_COST,
     BattlefieldColumnIndex,
     CombatStatType,
     ValueSourceType,
@@ -45,6 +44,9 @@ from battle.objects.buff.buff_base import BuffAddData  # noqa: E402
 from bot.practice_state import PracticeBattleState  # noqa: E402
 from helpers import get_test_preset  # noqa: E402
 from test_practice_round_end_report import _battle_end_penalty_buff  # noqa: E402
+from utils.game_config import GameConfig  # noqa: E402
+
+KEYWORD_BOOST_HP_COST = GameConfig().keyword_boost_hp_cost
 
 _A = CharacterId("Bearer")
 _B = CharacterId("Adversary")

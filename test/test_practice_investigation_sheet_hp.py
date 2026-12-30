@@ -15,7 +15,6 @@ os.environ.setdefault("WORLD_MASTODON_ID", "test-world")
 
 from battle.objects.buff.buff_base import BuffAddData  # noqa: E402
 from battle.objects.define import (  # noqa: E402
-    KEYWORD_BOOST_HP_COST,
     BattlefieldColumnIndex,
     CombatStatType,
 )
@@ -29,6 +28,9 @@ from bot.practice_state import PracticeBattleState  # noqa: E402
 from helpers import get_test_preset  # noqa: E402
 from test_practice_duel_mode import _FakeSpreadsheet  # noqa: E402
 from test_practice_round_end_report import _battle_end_penalty_buff  # noqa: E402
+from utils.game_config import GameConfig  # noqa: E402
+
+KEYWORD_BOOST_HP_COST = GameConfig().keyword_boost_hp_cost
 
 _ALLY = CharacterId("Bearer")
 _ENEMY = CharacterId("Adversary")

@@ -10,6 +10,7 @@ from utils.battle_helpers import (
     columns_overlap,
     is_reachable_between,
 )
+from utils.game_config import current as game_config
 from utils.logging import print_apply_damage, print_apply_heal
 from utils.name_matching import (
     normalize_name,
@@ -47,7 +48,6 @@ from battle.objects.character.combat_character import CombatCharacter
 from battle.objects.character.combat_stats import CombatStats
 from battle.objects.define import (
     CHARACTER_PER_COLUMN,
-    KEYWORD_BOOST_HP_COST,
     MAX_SKILL_SLOT_COUNT,
     BattlefieldColumnIndex,
     CombatStatType,
@@ -76,7 +76,7 @@ class BattlefieldContext:
         item_dict: "dict[str, ItemData] | None" = None,
         inventory: "Inventory | None" = None,
         *,
-        milestone_n: int = 1,
+        milestone_n: Optional[int] = None,
     ):
         self._buff_dictionary: dict[str, BuffData] = buff_dict
         self._skill_dictionary: dict[str, SkillData] = skill_dict
@@ -85,7 +85,7 @@ class BattlefieldContext:
         )
         self._item_dictionary: dict[str, ItemData] = item_dict or {}
         self.inventory: Inventory = inventory or Inventory({})
-        self.milestone_n: int = milestone_n
+        self._milestone_n = milestone_n
 
         self.characters: dict[CharacterId, CombatCharacter] = {}
         # 소환할 수 있는 캐릭터 명단. 봇 계층이 "캐릭터"/"에너미" 시트 명단을
@@ -1102,6 +1102,14 @@ class BattlefieldContext:
         return self.field_effects.remove(passive_skill_id)
 
     @property
+    def milestone_n(self) -> int:
+        """공격 굴림에 쓰는 d6 개수. 생성할 때 고정하지 않았으면 읽을 때마다
+        config 시트의 값을 따른다."""
+        if self._milestone_n is not None:
+            return self._milestone_n
+        return game_config().attack_dice_count
+
+    @property
     def revival_penalty_percent(self) -> int:
         """부활 페널티(받는 대미지 증가)를 몇 퍼센트만큼 적용하는지."""
         return 100
@@ -1110,7 +1118,7 @@ class BattlefieldContext:
     def allow_keyword_boost(self) -> bool:
         """이 전장에서 키워드 보정("+" 접미사) 커맨드를 쓸 수 있는지 여부.
 
-        키워드 보정은 체력 20을 실제로 소모하고 "이번 진행에 사용함"을 캐릭터
+        키워드 보정은 체력을 실제로 소모하고 "이번 진행에 사용함"을 캐릭터
         시트에 영구 기록하는, 되돌릴 수 없는 자원 소비다. 대련은 임시
         체력으로 진행하고 체력 변동을 시트에 반영하지도 않으므로
         그런 소비를 걸 수 없다(PracticeBattlefieldContext 참고).
@@ -1134,7 +1142,7 @@ class BattlefieldContext:
         결투는 임시 체력이 아니라 시트의 실제 체력에서 빼야 해서
         (PracticeBattlefieldContext) 차감 대상 자체가 전장마다 다르다.
         """
-        character.status.curr_hp -= KEYWORD_BOOST_HP_COST
+        character.status.curr_hp -= game_config().keyword_boost_hp_cost
         return (
             character.status.curr_hp,
             character.status[CombatStatType.MAX_HP],

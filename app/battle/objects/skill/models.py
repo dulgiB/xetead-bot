@@ -6,7 +6,6 @@ from typing import TYPE_CHECKING, ClassVar, Literal, Optional, Type, cast
 from battle.core.commands.define import RoundPhaseType
 from battle.objects.buff.buff_base import BuffAddData, BuffRemoveData
 from battle.objects.define import (
-    KEYWORD_BOOST_SKILL_BONUS,
     MAX_EFFECT_COUNT,
     MAX_JOINT_MEMBER_COUNT,
     BattlefieldColumnIndex,
@@ -17,6 +16,7 @@ from battle.objects.define import (
 from battle.objects.models import CharacterId, DamageData, HealData, MoveData
 from battle.objects.skill.define import SkillValueType
 from battle.objects.skill.target_functions import SkillTargetRule
+from utils.game_config import current as game_config
 from utils.spreadsheet_bool import parse_spreadsheet_bool
 from utils.spreadsheet_row import SpreadsheetRow
 
@@ -519,7 +519,7 @@ class SkillData:
         """모드별 보정치. ROLL_BONUS에서만 생략을 허용하고 기본값으로 채운다."""
         if self.keyword_value is not None:
             return self.keyword_value
-        return KEYWORD_BOOST_SKILL_BONUS
+        return game_config().keyword_boost_skill_bonus
 
 
 def keyword_config_error(data: SkillData) -> Optional[str]:

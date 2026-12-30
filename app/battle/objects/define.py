@@ -9,12 +9,7 @@ MAX_PASSIVE_EFFECT_COUNT = 3
 # --- 키워드 보정 ---------------------------------------------------------------
 # 부활 경험이 있는 캐릭터가 커맨드에 "+" 접미사를 붙여 굴림을 끌어올리는 기능.
 # 대가로 체력을 소모하며, 스토리 진행(전투) 1회당 1번만 쓸 수 있다.
-KEYWORD_BOOST_HP_COST = 20
-# 기본 공격([공격+/대상])의 공격 굴림에 더해지는 보정. 고정 대미지와 달리
-# 주는/받는 대미지 배율이 곱해지기 전에 더해지므로 배율 보정을 함께 받는다.
-KEYWORD_BOOST_ATTACK_BONUS = 15
-# 대미지 스킬의 굴림 보정. keyword_mode를 비워 둔 스킬이 쓰는 기본값이다.
-KEYWORD_BOOST_SKILL_BONUS = 10
+# 체력 대가와 보정치는 utils/game_config.py에 있다.
 KEYWORD_BOOST_REQUIRED_REVIVAL_COUNT = 1
 
 # --- 부활 횟수 --------------------------------------------------------------
@@ -22,8 +17,8 @@ KEYWORD_BOOST_REQUIRED_REVIVAL_COUNT = 1
 # 수치 효과에만 반영하고 값을 갱신하지 않는다. 부활 횟수에 따른 스킬 강화도
 # GM이 스킬 슬롯을 바꾸는 운영 처리라 코드에 게이트가 없다.
 #
-# 단위는 퍼센트 포인트.
-REVIVAL_RECEIVED_DAMAGE_PERCENT_PER_COUNT = 10
+# 회당 받는 대미지 증가량은 utils/game_config.py에 있다.
+#
 # 이 횟수 이상이면 턴당 코스트가 +1 되고, 대신 모든 이동 커맨드의 코스트도 +1 된다.
 REVIVAL_COUNT_FOR_EXTRA_COST = 4
 
@@ -198,7 +193,7 @@ class KeywordBoostMode(str, Enum):
 
     "스킬_캐릭터" 시트의 keyword_mode 컬럼(enum 시트 KeywordBoostMode 드롭다운)에서
     온다. 비워 두면 기본 동작 — 대미지가 나오는 스킬은 굴림에
-    KEYWORD_BOOST_SKILL_BONUS를 더하고, 대미지가 없는 스킬은 "+"를
+    keyword_boost_skill_bonus를 더하고, 대미지가 없는 스킬은 "+"를
     거부한다. 값을 채우면 그 모드가 기본 동작을 대신한다.
 
     ROLL_BONUS/VALUE_BOOST는 대미지·회복 수치에 걸리므로 계산 시점

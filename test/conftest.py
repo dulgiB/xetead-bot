@@ -19,6 +19,14 @@ from battle.objects.skill.effects import (
     SkillEffectHeal,
 )
 from battle.objects.skill.models import SkillData
+from utils import game_config
+
+
+@pytest.fixture(autouse=True)
+def _reset_game_config():
+    """config 수치는 모듈 상태라 테스트가 바꾼 값이 다음 테스트로 새지 않게 한다.
+    공격 주사위는 1개로 둔다 — 여러 테스트가 굴림 하나를 전제로 대미지를 센다."""
+    game_config.apply(game_config.GameConfig(attack_dice_count=1))
 
 
 @pytest.fixture
