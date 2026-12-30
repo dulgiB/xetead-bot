@@ -1,12 +1,31 @@
+import logging
 from dataclasses import dataclass
 from enum import Enum
 
 from utils.spreadsheet_bool import parse_spreadsheet_bool
 
+logger = logging.getLogger(__name__)
+
 
 def parse_acct_list(raw: object) -> tuple[str, ...]:
     """쉼표로 구분된 acct 셀(다중 선택 드롭다운 포함)을 목록으로 나눈다."""
     return tuple(a.strip() for a in str(raw or "").split(",") if a.strip())
+
+
+def parse_weight(raw: object) -> int:
+    """추첨 비중 셀을 0 이상의 정수로 읽는다. 비어 있으면 1이고, 읽을 수 없는
+    값도 1로 본다 — 한 칸의 오타로 의뢰 전체가 막히면 안 된다."""
+    text = str(raw if raw is not None else "").strip()
+    if not text:
+        return 1
+    try:
+        weight = float(text)
+    except ValueError:
+        weight = -1
+    if weight < 0 or not weight.is_integer():
+        logger.warning("추첨 비중이 0 이상의 정수가 아니라 1로 봅니다: %r", raw)
+        return 1
+    return int(weight)
 
 
 class DailyQuestSuccessType(str, Enum):
@@ -36,6 +55,8 @@ class DailyQuestContentData:
     text: str
     # 이 의뢰를 받을 수 있는 캐릭터 acct들. 비어 있으면 누구에게나 나온다.
     special_for: tuple[str, ...] = ()
+    # 전용은 전용끼리, 일반은 일반끼리 뽑을 때의 비중(1 이상).
+    weight: int = 1
 
 
 @dataclass(frozen=True)

@@ -885,15 +885,16 @@ def handle_bag(acct: str, state: "BotState") -> tuple[str, Optional[NoncombatLog
 _DAILY_QUEST_SPECIAL_CHANCE = 0.5
 
 
-def _pick_daily_quest_entry[T: (DailyQuestContentData, DailyQuestResultMessageData)](
+def _choose_daily_quest_pool[T: (DailyQuestContentData, DailyQuestResultMessageData)](
     entries: list[T], acct: str
-) -> Optional[T]:
-    """acct가 받을 수 있는 항목 중 하나를 뽑는다. 받을 항목이 없으면 None."""
+) -> list[T]:
+    """전용과 일반 중 이번에 뽑을 쪽의 항목들을 돌려준다. acct가 받을 항목이
+    하나도 없으면 빈 목록이다."""
     general = [e for e in entries if not e.special_for]
     special = [e for e in entries if acct in e.special_for]
     if special and (not general or random.random() < _DAILY_QUEST_SPECIAL_CHANCE):
-        return random.choice(special)
-    return random.choice(general) if general else None
+        return special
+    return general
 
 
 def handle_daily_quest_start(
@@ -918,14 +919,14 @@ def handle_daily_quest_start(
             command_text=command_text, result=msg, error_trace=traceback.format_exc()
         )
 
-    quest = _pick_daily_quest_entry(pools.quest_contents, acct)
-    if not pools.client_categories or not pools.client_names or quest is None:
+    quests = _choose_daily_quest_pool(pools.quest_contents, acct)
+    if not (pools.client_categories and pools.client_names and quests):
         msg = "◊ 현재 받을 수 있는 의뢰가 없습니다."
         return msg, NoncombatLogInfo(command_text=command_text, result=msg)
 
     client_category = random.choice(pools.client_categories)
     client_name = random.choice(pools.client_names)
-    quest_content = quest.text
+    quest_content = random.choices(quests, weights=[q.weight for q in quests])[0].text
 
     state.noncombat.daily_quest_mid[acct] = DailyQuestMidState(bot_reply_post_id=0)
 
@@ -999,10 +1000,10 @@ def handle_daily_quest_roll(
         result_messages = load_daily_quest_result_messages(
             state.spreadsheet, cache=state.sheet_cache
         )
-        picked = _pick_daily_quest_entry(
+        pool = _choose_daily_quest_pool(
             [m for m in result_messages if m.success_type == success_type], acct
         )
-        message = picked.message if picked else None
+        message = random.choice(pool).message if pool else None
     except Exception:
         message = None
 

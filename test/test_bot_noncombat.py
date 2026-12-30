@@ -1522,6 +1522,7 @@ def test_daily_quest_start_combines_pools_independently(monkeypatch):
     acct = "user1"
     state = _make_state(acct)
     monkeypatch.setattr(random, "choice", lambda seq: seq[0])
+    monkeypatch.setattr(random, "choices", lambda seq, weights: [seq[0]])
     monkeypatch.setattr(
         noncombat_module,
         "load_daily_quest_pools",
@@ -1585,6 +1586,28 @@ def test_daily_quest_special_content_reaches_only_listed_characters(monkeypatch)
 def test_daily_quest_listed_character_can_still_get_general_content(monkeypatch):
     reply = _start_with_contents(monkeypatch, "user1", _MIXED_CONTENTS, roll=0.99)
     assert "일반 의뢰" in reply
+
+
+@pytest.mark.parametrize(("roll", "expected"), [(0.0, [5, 1]), (0.99, [2])])
+def test_daily_quest_weights_are_shared_within_one_side(monkeypatch, roll, expected):
+    """비중은 전용끼리·일반끼리만 나눈다. 남의 전용 의뢰 비중은 섞이지 않는다."""
+    drawn: list[list[int]] = []
+
+    def _choices(population, weights):
+        drawn.append(weights)
+        return [population[0]]
+
+    monkeypatch.setattr(random, "choices", _choices)
+    contents = (
+        DailyQuestContentData("일반", weight=2),
+        DailyQuestContentData("단독", ("user1",), weight=5),
+        DailyQuestContentData("공용", ("user1", "user2")),
+        DailyQuestContentData("남의 것", ("user2",), weight=9),
+    )
+
+    _start_with_contents(monkeypatch, "user1", contents, roll)
+
+    assert drawn == [expected]
 
 
 def test_daily_quest_only_special_content_active(monkeypatch):

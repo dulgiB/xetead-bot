@@ -21,6 +21,7 @@ from spreadsheets.models.quest import (
     QuestData,
     QuestLocationData,
     parse_acct_list,
+    parse_weight,
 )
 from utils.spreadsheet_bool import parse_spreadsheet_bool
 
@@ -408,7 +409,8 @@ def load_daily_quest_pools(
     `xxx`(값), `xxx_active`(TRUE/FALSE) 쌍으로만 유효하며, 서로 다른
     컬럼 쌍끼리는 같은 행에 있어도 대응 관계가 없다 — 값이 있고
     `xxx_active`가 TRUE인 행만 각자의 풀에 담는다.
-    `quest_content_special_for`(선택 컬럼)는 같은 행의 quest_content에만 걸린다.
+    `quest_content_special_for`/`quest_content_weight`(선택 컬럼)는 같은 행의
+    quest_content에만 걸리고, 비중이 0인 의뢰는 담지 않는다.
     """
     ws = _worksheet(spreadsheet, "일일 의뢰", cache)
     records = ws.get_all_records(value_render_option=_UNFORMATTED)
@@ -430,8 +432,10 @@ def load_daily_quest_pools(
             DailyQuestContentData(
                 text=str(r["quest_content"]),
                 special_for=parse_acct_list(r.get("quest_content_special_for")),
+                weight=weight,
             )
             for r in _active_rows("quest_content")
+            if (weight := parse_weight(r.get("quest_content_weight"))) > 0
         ],
     )
 
