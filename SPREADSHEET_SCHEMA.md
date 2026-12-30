@@ -97,7 +97,7 @@
 | `target_rule`  | 대상 규칙 클래스명 ([README.md#스킬-대상-규칙](README.md#스킬-대상-규칙) 참조) |
 | `target_count` | 지정 가능한 대상 수 상한. 단 `SkillTargetRuleColumnRange`에서는 지정한 열 양옆으로 넓힐 열 수다(1 → 3열, 2 → 5열) — 입력은 열 1개로 고정. 열과 이름을 함께 받는 `SkillTargetRuleNamedWithColumn`/`SkillTargetRuleSummon`은 2 |
 | `cost`         | 코스트                                                   |
-| `keyword_mode` (선택, 스킬_캐릭터 전용) | 이 스킬에 키워드 보정("+")을 붙였을 때 무엇이 강해지는지 (`KeywordBoostMode`, [값 목록](#keywordboostmode)). **비우면 기존 동작** — 대미지가 나오는 스킬은 굴림에 `KEYWORD_BOOST_SKILL_BONUS`(10)를 더하고, 대미지가 없는 스킬은 "+"를 거부한다. 값 소스가 공격 굴림·공격력·고정값이 아닌 대미지(소모한 스택 수 × 계수, 체력 비례 등)는 보정을 받지 않으며, 그런 대미지만 있는 스킬도 "+"를 거부한다 |
+| `keyword_mode` (선택, 스킬_캐릭터 전용) | 이 스킬에 키워드 보정("+")을 붙였을 때 무엇이 강해지는지 (`KeywordBoostMode`, [값 목록](#keywordboostmode)). **비우면 기존 동작** — 대미지가 나오는 스킬은 굴림에 "config" 시트의 `keyword_boost_skill_bonus`(기본 10)를 더하고, 대미지가 없는 스킬은 "+"를 거부한다. 값 소스가 공격 굴림·공격력·고정값이 아닌 대미지(소모한 스택 수 × 계수, 체력 비례 등)는 보정을 받지 않으며, 그런 대미지만 있는 스킬도 "+"를 거부한다 |
 | `keyword_value` (선택, 스킬_캐릭터 전용) | `keyword_mode`별 보정치. `굴림 보정`에서만 생략 가능(생략 시 10). 단위는 모드가 정한다 — 아래 값 목록 참조 |
 | `keyword_effect_index` (선택, 스킬_캐릭터 전용) | `수치 강화`/`버프 수치 강화`/`버프 스택 강화`가 어느 `effect_N`을 강화하는지(0~2). 비우면 0 |
 | `paired_character_0`/`paired_character_1` (선택, 스킬_캐릭터 전용) | 합동 스킬의 짝 두 사람("캐릭터" 시트 `name`). 채우면 그 행은 합동 스킬이 되고, 캐릭터의 `skill_N_id`가 아니라 이 칸으로 사용 자격이 정해진다. 이름 비교는 공백과 끝의 `(테스트)`를 무시한다(bot_test 행도 같은 스킬을 쓴다). 비우면 일반 스킬. 시트에 없는 이름이나 짝이 한 명뿐인 행은 `[전투개시]` 때 admin DM으로 알린다([CLAUDE.md](CLAUDE.md#합동-스킬) 참고) |

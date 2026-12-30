@@ -9,7 +9,6 @@ from datetime import date
 from typing import TYPE_CHECKING, Callable, Optional
 
 from battle.objects.define import (
-    KEYWORD_BOOST_HP_COST,
     KEYWORD_BOOST_REQUIRED_REVIVAL_COUNT,
     ItemType,
     ValueSourceType,
@@ -26,6 +25,7 @@ from spreadsheets.models.quest import (
     DailyQuestResultMessageData,
     DailyQuestSuccessType,
 )
+from utils.game_config import current as game_config
 from utils.name_matching import (
     find_matching_key,
     find_name_or_alias,
@@ -439,9 +439,9 @@ def _check_noncombat_keyword_available(
         )
     if char_data.keyword_date == today:
         return "◊ 키워드 보정은 오늘 이미 사용했습니다."
-    if char_data.curr_hp <= KEYWORD_BOOST_HP_COST:
+    if char_data.curr_hp <= game_config().keyword_boost_hp_cost:
         return (
-            f"◊ 키워드 보정은 체력 {KEYWORD_BOOST_HP_COST}을 소모하므로"
+            f"◊ 키워드 보정은 체력 {game_config().keyword_boost_hp_cost}을 소모하므로"
             " 체력이 그보다 많아야 합니다."
             + ("" if char_data.hide_hp else f" (현재 체력: {char_data.curr_hp})")
         )
@@ -461,7 +461,7 @@ def _consume_noncombat_keyword(
     사라진다 — 실패는 흡수하고 로깅한 뒤, admin이 수동으로 맞출 수 있도록
     답글에 실패 사실만 밝힌다.
     """
-    new_hp = char_data.curr_hp - KEYWORD_BOOST_HP_COST
+    new_hp = char_data.curr_hp - game_config().keyword_boost_hp_cost
     try:
         update_character_curr_hp(
             state.spreadsheet, char_data.name, new_hp, cache=state.sheet_cache
@@ -481,7 +481,7 @@ def _consume_noncombat_keyword(
         char_data, curr_hp=new_hp, keyword_date=today
     )
     return (
-        f"↳ 키워드 보정 사용: 체력 {KEYWORD_BOOST_HP_COST} 소모"
+        f"↳ 키워드 보정 사용: 체력 {game_config().keyword_boost_hp_cost} 소모"
         f" (→ {_hp_fraction(new_hp, char_data.max_hp, char_data.hide_hp)})"
     )
 
@@ -879,12 +879,6 @@ def handle_bag(acct: str, state: "BotState") -> tuple[str, Optional[NoncombatLog
 # ---------------------------------------------------------------------------
 
 
-# 전용 항목이 있는 캐릭터에게 일반 항목 대신 전용 항목을 뽑아 줄 확률.
-# 전부 한 풀에 섞으면 일반 항목 수에 묻혀 전용 항목이 거의 나오지 않고, 항상
-# 전용만 주면 매일 같은 내용이 반복된다.
-_DAILY_QUEST_SPECIAL_CHANCE = 0.5
-
-
 def _choose_daily_quest_pool[T: (DailyQuestContentData, DailyQuestResultMessageData)](
     entries: list[T], acct: str
 ) -> list[T]:
@@ -892,7 +886,8 @@ def _choose_daily_quest_pool[T: (DailyQuestContentData, DailyQuestResultMessageD
     하나도 없으면 빈 목록이다."""
     general = [e for e in entries if not e.special_for]
     special = [e for e in entries if acct in e.special_for]
-    if special and (not general or random.random() < _DAILY_QUEST_SPECIAL_CHANCE):
+    chance = game_config().daily_quest_special_chance_percent / 100
+    if special and (not general or random.random() < chance):
         return special
     return general
 

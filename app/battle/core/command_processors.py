@@ -60,7 +60,6 @@ from battle.exceptions import (
     error_too_many_targets,
 )
 from battle.objects.define import (
-    KEYWORD_BOOST_HP_COST,
     KEYWORD_BOOST_REQUIRED_REVIVAL_COUNT,
     ActionType,
     BattlefieldColumnIndex,
@@ -71,6 +70,7 @@ from battle.objects.define import (
 from battle.objects.extensions import get_total_cost
 from battle.objects.models import CharacterId, ValueWithModifiers
 from battle.objects.skill.models import Skill, landing_column
+from utils.game_config import current as game_config
 
 if TYPE_CHECKING:
     from battle.core.round_manager import RoundManager
@@ -725,7 +725,7 @@ def _validate_move_hp_cost(
         return
     required = hp_cost
     if pays_keyword_cost and context.keyword_cost_uses_battle_hp:
-        required += KEYWORD_BOOST_HP_COST
+        required += game_config().keyword_boost_hp_cost
     if user.status.curr_hp <= required:
         raise CommandValidationError(
             error_move_hp_cost_not_enough_hp(
@@ -783,8 +783,8 @@ def _apply_keyword_boost_cost(
         BattleLogEntry(
             target_name=user.id.name,
             kind=BattleLogEntryKind.DAMAGE,
-            result=f"대미지 {KEYWORD_BOOST_HP_COST}",
-            value=KEYWORD_BOOST_HP_COST,
+            result=f"대미지 {game_config().keyword_boost_hp_cost}",
+            value=game_config().keyword_boost_hp_cost,
             hp_after=hp_after,
             max_hp=max_hp,
             source_labels=("키워드 보정",),
@@ -866,10 +866,10 @@ def _validate_keyword_boost(
         raise CommandValidationError(error_keyword_already_used())
     # 체력 소모가 곧 전투불능을 뜻하지 않도록 "초과"를 요구한다.
     available_hp = context.keyword_cost_hp(user)
-    if available_hp <= KEYWORD_BOOST_HP_COST:
+    if available_hp <= game_config().keyword_boost_hp_cost:
         raise CommandValidationError(
             error_keyword_not_enough_hp(
-                KEYWORD_BOOST_HP_COST,
+                game_config().keyword_boost_hp_cost,
                 None if user.hide_hp else available_hp,
             )
         )

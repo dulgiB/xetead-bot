@@ -1,4 +1,5 @@
 import dataclasses
+from typing import Optional
 
 from spreadsheets.models.combat import CombatCharacterDataFromSpreadsheet
 
@@ -6,7 +7,6 @@ from battle.core.battlefield_context import BattlefieldContext
 from battle.objects.buff.models import BuffData
 from battle.objects.character.combat_character import CombatCharacter
 from battle.objects.define import (
-    KEYWORD_BOOST_HP_COST,
     BattlefieldColumnIndex,
     FactionType,
 )
@@ -15,11 +15,10 @@ from battle.objects.models import CharacterId
 from battle.objects.passive_skill.models import PassiveSkillData
 from battle.objects.skill.models import SkillData
 from battle.practice.define import (
-    PRACTICE_REVIVAL_PENALTY_PERCENT,
-    PRACTICE_TEMP_HP_PERCENT,
     PracticeBattleMode,
     SideType,
 )
+from utils.game_config import current as game_config
 
 # 내부는 상위 클래스와 같은 FactionType으로 동작하고, 외부 API에서만
 # SideType을 노출한다.
@@ -46,7 +45,7 @@ class PersistentHp:
 class PracticeBattlefieldContext(BattlefieldContext):
     """
     대련/상시전투/결투 전용 전장 컨텍스트.
-    - 대련은 실제 max_hp의 PRACTICE_TEMP_HP_PERCENT%, 결투는 max_hp 그대로인 임시 체력으로 싸운다.
+    - 대련은 실제 max_hp의 practice_temp_hp_percent%, 결투는 max_hp 그대로인 임시 체력으로 싸운다.
       상시전투는 본 전투처럼 양 진영 모두 시트의 실제 체력을 그대로 쓴다
       (`PracticeBattleMode.uses_sheet_hp`).
     - 아군/적군 구분 대신 SIDE_1/SIDE_2를 사용한다 (내부적으로는 ALLY/ENEMY에 매핑).
@@ -63,7 +62,7 @@ class PracticeBattlefieldContext(BattlefieldContext):
         item_dict: "dict[str, ItemData] | None" = None,
         *,
         mode: PracticeBattleMode = PracticeBattleMode.PRACTICE,
-        milestone_n: int = 1,
+        milestone_n: Optional[int] = None,
     ):
         self.mode = mode
         # 결투 한정으로 캐릭터별 실제 체력을 들고 있는다. 필드에서 빠진
@@ -115,7 +114,7 @@ class PracticeBattlefieldContext(BattlefieldContext):
     @property
     def revival_penalty_percent(self) -> int:
         if self.mode == PracticeBattleMode.PRACTICE:
-            return PRACTICE_REVIVAL_PENALTY_PERCENT
+            return game_config().practice_revival_penalty_percent
         return super().revival_penalty_percent
 
     @property
@@ -133,7 +132,7 @@ class PracticeBattlefieldContext(BattlefieldContext):
         # 임시 체력은 그대로 두고 실제 체력만 깎는다. 시트 반영은 봇 계층이
         # 커맨드 처리 성공 후에 이 값을 읽어 수행한다.
         hp = self.persistent_hp[character.id]
-        hp.curr_hp -= KEYWORD_BOOST_HP_COST
+        hp.curr_hp -= game_config().keyword_boost_hp_cost
         return hp.curr_hp, hp.max_hp, True
 
     def is_eliminated(self, char_id: CharacterId) -> bool:
@@ -166,7 +165,7 @@ class PracticeBattlefieldContext(BattlefieldContext):
             practice_hp = (
                 data.max_hp
                 if self.mode.uses_full_hp
-                else data.max_hp * PRACTICE_TEMP_HP_PERCENT // 100
+                else data.max_hp * game_config().practice_temp_hp_percent // 100
             )
             practice_data = dataclasses.replace(
                 data, max_hp=practice_hp, curr_hp=practice_hp

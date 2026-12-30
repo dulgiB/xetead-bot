@@ -21,9 +21,6 @@ from battle.exceptions import CommandValidationError
 from battle.objects.buff.buff_base import BuffAddData
 from battle.objects.buff.models import BuffData
 from battle.objects.define import (
-    KEYWORD_BOOST_ATTACK_BONUS,
-    KEYWORD_BOOST_HP_COST,
-    KEYWORD_BOOST_SKILL_BONUS,
     ActionType,
     BattlefieldColumnIndex,
     BuffType,
@@ -41,6 +38,11 @@ from battle.objects.skill.models import SkillData
 from battle.practice.context import PracticeBattlefieldContext
 from battle.practice.define import SideType
 from helpers import get_test_preset
+from utils.game_config import GameConfig
+
+KEYWORD_BOOST_HP_COST = GameConfig().keyword_boost_hp_cost
+KEYWORD_BOOST_ATTACK_BONUS = GameConfig().keyword_boost_attack_bonus
+KEYWORD_BOOST_SKILL_BONUS = GameConfig().keyword_boost_skill_bonus
 
 _ATTACKER = CharacterId("Bearer")
 _TARGET = CharacterId("Adversary")

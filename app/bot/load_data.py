@@ -23,9 +23,11 @@ from spreadsheets.models.quest import (
     parse_acct_list,
     parse_weight,
 )
+from utils.game_config import GameConfig, parse_config_rows
 from utils.spreadsheet_bool import parse_spreadsheet_bool
 
 from bot import bio_hp_sync
+from bot.instance import is_test_instance
 from bot.log_sheets import PendingCellWrite, write_cells
 from bot.sheet_cache import SheetCache
 
@@ -36,6 +38,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 _UNFORMATTED = ValueRenderOption.unformatted
+_CONFIG_SHEET = "config"
 
 
 def _worksheet(
@@ -325,7 +328,10 @@ def load_char_data(
       - noncombat_char_dict: mastodon_id → NoncombatCharacterDataFromSpreadsheet (mastodon_id 있는 것만, 캐릭터만)
     """
     if cache is not None:
-        cache.prefetch_values(("캐릭터", "에너미"), value_render_option=_UNFORMATTED)
+        # config까지 한 요청에 묶는다 — load_game_config()가 이 값을 쓴다.
+        cache.prefetch_values(
+            ("캐릭터", "에너미", _CONFIG_SHEET), value_render_option=_UNFORMATTED
+        )
         char_raw = cache.get_all_records("캐릭터", value_render_option=_UNFORMATTED)
     else:
         char_raw = spreadsheet.worksheet("캐릭터").get_all_records(
@@ -393,6 +399,31 @@ def load_char_data(
             name_dict[name] = combat_data
 
     return char_dict, name_dict, noncombat_char_dict
+
+
+def load_game_config(
+    spreadsheet: gspread.Spreadsheet,
+    cache: Optional[SheetCache] = None,
+) -> tuple[GameConfig, list[str]]:
+    """'config' 시트를 읽어 (GameConfig, admin에게 알릴 문제 목록)을 반환한다.
+
+    테스트 배포는 `value_test`가 채워진 항목에 한해 그 값을 쓴다. 멘션 처리
+    중에는 load_char_data()가 같은 요청으로 미리 읽어 둔 값을 쓰므로 추가
+    호출이 없다."""
+    try:
+        if cache is not None:
+            rows = cache.get_all_records(
+                _CONFIG_SHEET, value_render_option=_UNFORMATTED
+            )
+        else:
+            rows = spreadsheet.worksheet(_CONFIG_SHEET).get_all_records(
+                value_render_option=_UNFORMATTED
+            )
+    except gspread.exceptions.WorksheetNotFound:
+        return GameConfig(), [
+            f"'{_CONFIG_SHEET}' 시트를 찾을 수 없어 모든 값이 기본값입니다."
+        ]
+    return parse_config_rows(rows, use_test_values=is_test_instance())
 
 
 # ---------------------------------------------------------------------------

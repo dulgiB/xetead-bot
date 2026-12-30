@@ -86,6 +86,7 @@ app/
   utils/
     battle_helpers.py              # is_reachable() 등 사거리/위치 계산
     dice.py                        # nd6() 주사위 굴림
+    game_config.py                 # "config" 시트에서 조정하는 게임 수치(current()/apply())
     name_matching.py               # 커맨드 고유명사 매칭 유틸 (공백 무관)
     logging.py                     # 대미지/회복 적용 콘솔 로그
 ```
@@ -964,7 +965,7 @@ admin을 "시스템"이라 적는 것은 게임 안에서 admin의 행동을 부
 파싱하고, 비전투 판정은 `bot/commands/noncombat.py`의 `parse_roll_command()`가
 `[판정+/스탯]`을 따로 다룬다(전투 시스템에는 판정 커맨드가 없다).
 
-- **보정치**: 기본 공격은 `KEYWORD_BOOST_ATTACK_BONUS`(15) 고정이고,
+- **보정치**: 기본 공격은 `keyword_boost_attack_bonus`("config" 시트, 기본 15)이고,
   스킬은 "스킬_캐릭터" 시트의 `keyword_mode`가 정한다(아래 "스킬별 보정 모드").
   `command_calculator._apply_keyword_boost_modifier()`가 계산기 생성 시점의
   대미지/회복에만 얹는다 — 이후 반격/반사가 만드는 파생 대미지는 시전자의
@@ -1125,7 +1126,7 @@ DM으로 경고한다. 전투를 세우지는 않는다 — 잘못 설정된 스
   `pay_keyword_cost_hp()`를 결투 컨텍스트가 덮어 실제 체력에서 뺀다. 시트 반영은
   봇 계층(`main.py`의 `_apply_duel_keyword_cost()`)이 커맨드 처리 성공 후에 한다.
 - **피해 정산**: 결투가 끝나면 **승패와 무관하게** 참가자 전원이 그 결투에서
-  받은 임시 체력 피해의 `DUEL_SETTLEMENT_DAMAGE_PERCENT`%(내림)를 실제 체력에서
+  받은 임시 체력 피해의 `duel_settlement_damage_percent`%(내림)를 실제 체력에서
   잃는다. 결투는 최대 체력 그대로 싸우므로 전멸한 쪽은 최대 체력의 절반을
   잃고, 이긴 쪽도 맞은 만큼 대가를 치른다. 받은 피해는 최대 체력에서 현재
   임시 체력을 뺀 값이다(회복은 최대 체력을 넘지 않으므로 순손실이 된다).
@@ -1145,7 +1146,7 @@ DM으로 경고한다. 전투를 세우지는 않는다 — 잘못 설정된 스
   사라진다. `main.py`의 `_move_battle_end_hp_to_sheet()`가 그 대미지/회복을
   캐릭터별로 합쳐 `log_sheets.apply_persistent_hp_amounts()`로 시트에 옮기고,
   답글 줄을 실제 체력 기준(`※`)으로 바꾼다. 옮기는 양은 피해 정산과 같은
-  `DUEL_SETTLEMENT_DAMAGE_PERCENT`%(엔트리별 내림, 0이 되면 줄째 뺀다)다 —
+  `duel_settlement_damage_percent`%(엔트리별 내림, 0이 되면 줄째 뺀다)다 —
   전투 중 피해는 절반, 종료 처리는 전부로 치르면 같은 결투 안에서 대가의
   기준이 갈린다. 본 전투는 실제 체력으로 싸우므로 그대로 전부 적용된다.
   피해 정산보다 먼저 반영되며,
@@ -1200,6 +1201,23 @@ admin의 페이즈 전환(`[진행]`/`[전투속행]`) **직전**에
 자기소개에 안 남는다. 호출은 전용 스레드가 하고 같은 계정의 밀린 요청은 마지막
 값 하나로 합치므로 답글을 늦추지 않는다. `MASTODON_ADMIN_ACCESS_TOKEN`이 없으면
 아무것도 하지 않는다. 시트 쓰기 할당량과는 무관하다(마스토돈 API 호출이다).
+
+## 운영 수치와 "config" 시트 (`utils/game_config.py`)
+
+GM이 조정하는 수치는 코드 상수가 아니라 `GameConfig`의 필드로 두고 "config"
+시트에서 읽는다(항목 목록은 [README.md#config-시트](README.md#config-시트)).
+`_process_notification()`이 멘션마다 `reload_game_config()`로 갈아 끼우므로 고친
+값이 다음 멘션부터 적용된다.
+
+- **쓰는 쪽은 그때그때 `current()`로 읽는다.** 값을 모듈 상수·기본 인자·
+  인스턴스에 담아 두면 그 자리만 옛 값으로 남는다. `BattlefieldContext.milestone_n`이
+  property인 이유다(생성자에 넘긴 값은 테스트에서 고정할 때만 쓴다).
+- **읽기는 `load_char_data()`의 묶음 요청에 얹혀 있다.** 따로 읽으면 멘션마다
+  호출이 하나씩 늘어난다.
+- 필드를 추가하면 시트에도 행을 넣는다. 행이 없으면 기본값을 쓰고 admin에게
+  DM이 간다. 운영과 테스트가 시트를 공유하므로, 아직 운영에 배포되지 않은 key를
+  넣으면 운영 봇이 "모르는 key"라고 한 번 알린다(동작에는 영향이 없다).
+- 구조와 묶인 상수(열당 인원, 스킬 칸 수 등)와 토큰·시트 키는 옮기지 않는다.
 
 ## 스프레드시트 API 쓰기 할당량
 

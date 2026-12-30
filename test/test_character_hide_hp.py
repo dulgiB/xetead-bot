@@ -11,7 +11,6 @@ from battle.core.command_processors import process_ally_command
 from battle.core.commands.parser import parse_character_command
 from battle.exceptions import CommandValidationError
 from battle.objects.define import (
-    KEYWORD_BOOST_HP_COST,
     BattlefieldColumnIndex,
     FactionType,
 )
@@ -27,6 +26,9 @@ from bot.commands.noncombat import (
     _check_noncombat_keyword_available,
     _format_noncombat_result_line,
 )
+from utils.game_config import GameConfig
+
+KEYWORD_BOOST_HP_COST = GameConfig().keyword_boost_hp_cost
 
 HIDDEN = CharacterId("아군 1")
 SHOWN = CharacterId("아군 2")

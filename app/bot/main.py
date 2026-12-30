@@ -22,7 +22,6 @@ from battle.exceptions import CommandValidationError
 from battle.objects.define import BattlefieldColumnIndex
 from battle.objects.models import CharacterId
 from battle.practice.define import (
-    DUEL_SETTLEMENT_DAMAGE_PERCENT,
     PracticeBattleMode,
     PracticeRoundPhase,
     SideType,
@@ -31,6 +30,8 @@ from dotenv import load_dotenv
 from mastodon import Mastodon, MastodonNotFoundError, StreamListener
 from spreadsheets.models.combat import CombatCharacterDataFromSpreadsheet
 from spreadsheets.models.noncombat import NoncombatCharacterDataFromSpreadsheet
+from utils.game_config import apply as apply_game_config
+from utils.game_config import current as game_config
 from utils.name_matching import whitespace_tolerant_literal
 
 from bot.battle_reply_text import (
@@ -72,7 +73,12 @@ from bot.commands.noncombat import (
 )
 from bot import bio_hp_sync, field_restore, log_sheets, sheet_writer
 from bot.field_sheet_image import capture_field_sheet_image
-from bot.load_data import load_all_data, load_char_data, update_character_curr_hp
+from bot.load_data import (
+    load_all_data,
+    load_char_data,
+    load_game_config,
+    update_character_curr_hp,
+)
 from bot.noncombat_state import DailyQuestMidState, InvestigationSession, NonCombatState
 from bot.practice_state import PracticeBattleState
 from bot.session import BattleSession
@@ -524,6 +530,18 @@ def reload_char_data(state: BotState) -> None:
     state.noncombat_char_dict = noncombat_char_dict
 
 
+def reload_game_config(state: BotState) -> list[str]:
+    """'config' 시트의 수치를 적용하고 잘못된 항목의 설명을 돌려준다. 읽기 자체가
+    실패하면(일시 장애 등) 지금 쓰던 값을 그대로 둔다."""
+    try:
+        config, problems = load_game_config(state.spreadsheet, cache=state.sheet_cache)
+    except Exception:
+        logger.exception("'config' 시트를 읽지 못해 이전 값을 유지합니다")
+        return []
+    apply_game_config(config)
+    return problems
+
+
 _STREAM_WATCHDOG_CHECK_INTERVAL_SEC = 20
 _STREAM_WATCHDOG_STALE_THRESHOLD_SEC = 60
 
@@ -541,6 +559,27 @@ class MastodonBotListener(StreamListener):
         # 지금 처리 중인 멘션 게시물 id → 그 게시물에 답할 때 멘션할 계정.
         self._reply_mentions: dict[int, list[str]] = {}
         self._threads = ThreadIndex()
+        # admin에게 마지막으로 알린 config 문제. 고치기 전까지 멘션마다 같은
+        # DM이 나가지 않게 한다.
+        self._reported_config_problems: list[str] = []
+
+    def _report_config_problems(self, problems: list[str]) -> None:
+        if problems == self._reported_config_problems:
+            return
+        self._reported_config_problems = problems
+        if not problems:
+            return
+        lines = "\n".join(f"- {p}" for p in problems)
+        try:
+            self._status_post(
+                _truncate(
+                    f"@{ADMIN_MASTODON_ID} ◊ config 시트에 확인이 필요한 항목이"
+                    f" 있습니다.\n{lines}"
+                ),
+                visibility="direct",
+            )
+        except Exception:
+            logger.exception("config 문제 안내 DM 전송 실패")
 
     def _status_post(self, *args, **kwargs) -> dict:
         status = self._mastodon.status_post(*args, **kwargs)
@@ -691,6 +730,7 @@ class MastodonBotListener(StreamListener):
             _reset_sheet_caches(self._state)
 
             reload_char_data(self._state)
+            self._report_config_problems(reload_game_config(self._state))
 
             mentions = [
                 m["acct"]
@@ -2056,7 +2096,7 @@ def _move_battle_end_hp_to_sheet(
 
     결투에서 전투 종료 처리는 이긴 쪽에게도 남는 대가라, 임시 체력에서만
     깎이면 전투가 끝나는 순간 흔적 없이 사라진다. 다만 결투의 다른 대가(피해
-    정산)와 같이 DUEL_SETTLEMENT_DAMAGE_PERCENT%만 옮긴다 — 같은 결투 안에서
+    정산)와 같이 duel_settlement_damage_percent%만 옮긴다 — 같은 결투 안에서
     전투 중 피해는 절반, 전투 종료 처리는 전부로 치르면 기준이 갈린다."""
     entries = _scale_battle_end_entries_for_duel(entries)
     amounts: dict[str, int] = {}
@@ -2128,8 +2168,9 @@ def _move_battle_end_hp_to_sheet(
 def _scale_battle_end_entries_for_duel(
     entries: list[BattleLogEntry],
 ) -> list[BattleLogEntry]:
-    """대미지/회복 엔트리의 수치를 DUEL_SETTLEMENT_DAMAGE_PERCENT%(내림)로
+    """대미지/회복 엔트리의 수치를 duel_settlement_damage_percent%(내림)로
     줄인다."""
+    percent = game_config().duel_settlement_damage_percent
     scaled: list[BattleLogEntry] = []
     for entry in entries:
         if entry.value is None or entry.kind not in (
@@ -2138,12 +2179,12 @@ def _scale_battle_end_entries_for_duel(
         ):
             scaled.append(entry)
             continue
-        value = entry.value * DUEL_SETTLEMENT_DAMAGE_PERCENT // 100
+        value = entry.value * percent // 100
         if value <= 0:
             continue
         label = "대미지" if entry.kind == BattleLogEntryKind.DAMAGE else "회복"
         roll_display = (
-            f"{entry.roll_display} × {DUEL_SETTLEMENT_DAMAGE_PERCENT}%"
+            f"{entry.roll_display} × {percent}%"
             if entry.roll_display is not None
             else None
         )
@@ -2162,16 +2203,17 @@ def _apply_duel_damage_settlement(
     state: "BotState", ps: PracticeBattleState, damage_taken: dict[str, int]
 ) -> str:
     """결투 참가자 전원(승패 무관)의 실제 체력을 각자 이 결투에서 받은 임시
-    체력 피해의 DUEL_SETTLEMENT_DAMAGE_PERCENT%만큼 깎고, 그 결과를 전투 중
+    체력 피해의 duel_settlement_damage_percent%만큼 깎고, 그 결과를 전투 중
     결과 줄과 같은 형식의 블록으로 반환한다(받은 피해가 없으면 빈 문자열).
 
     `damage_taken`은 전투 종료 처리 **전에** 떠 둔 값이어야 한다 — 그 처리로
     깎인 임시 체력은 _move_battle_end_hp_to_sheet()가 이미 실제 체력으로
     옮겼으므로, 뒤에 뜨면 같은 피해를 두 번 치른다."""
+    percent = game_config().duel_settlement_damage_percent
     amounts = {
-        name: -(damage * DUEL_SETTLEMENT_DAMAGE_PERCENT // 100)
+        name: -(damage * percent // 100)
         for name, damage in damage_taken.items()
-        if damage * DUEL_SETTLEMENT_DAMAGE_PERCENT // 100 > 0
+        if damage * percent // 100 > 0
     }
     changes, failed = log_sheets.apply_persistent_hp_amounts(
         state.spreadsheet, amounts, cache=state.sheet_cache
@@ -2858,6 +2900,9 @@ def main() -> None:
         field_spreadsheet=field_spreadsheet,
         log_spreadsheet=log_spreadsheet,
     )
+    # 전투 복원보다 먼저 적용한다 — 복원이 이 수치로 배치 체력을 정한다.
+    for problem in reload_game_config(state):
+        logger.warning("config 시트: %s", problem)
     restored_daily_quest_count = _restore_daily_quest_mid_state(state)
 
     mastodon = _MarkdownMastodon(
