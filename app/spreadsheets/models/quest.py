@@ -1,6 +1,7 @@
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
+from typing import Optional
 
 from utils.spreadsheet_bool import parse_spreadsheet_bool
 
@@ -40,13 +41,18 @@ class DailyQuestResultMessageData:
     message: str
     # 이 메시지를 볼 수 있는 캐릭터 acct들. 비어 있으면 누구에게나 나온다.
     special_for: tuple[str, ...] = ()
+    # 시트에서의 행 번호(헤더가 1행).
+    row: Optional[int] = field(default=None, compare=False)
 
     @classmethod
-    def from_dict(cls, raw: dict) -> "DailyQuestResultMessageData":
+    def from_dict(
+        cls, raw: dict, row: Optional[int] = None
+    ) -> "DailyQuestResultMessageData":
         return cls(
             success_type=DailyQuestSuccessType(raw["success_type"]),
             message=str(raw["message"]),
             special_for=parse_acct_list(raw.get("special_for")),
+            row=row,
         )
 
 
@@ -57,6 +63,8 @@ class DailyQuestContentData:
     special_for: tuple[str, ...] = ()
     # 전용은 전용끼리, 일반은 일반끼리 뽑을 때의 비중(1 이상).
     weight: int = 1
+    # 시트에서의 행 번호(헤더가 1행).
+    row: Optional[int] = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)

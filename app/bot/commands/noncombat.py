@@ -34,6 +34,7 @@ from utils.name_matching import (
 )
 
 from bot.load_data import (
+    deactivate_special_daily_quest_text,
     get_character_gold,
     load_daily_quest_pools,
     load_daily_quest_result_messages,
@@ -921,7 +922,11 @@ def handle_daily_quest_start(
 
     client_category = random.choice(pools.client_categories)
     client_name = random.choice(pools.client_names)
-    quest_content = random.choices(quests, weights=[q.weight for q in quests])[0].text
+    quest = random.choices(quests, weights=[q.weight for q in quests])[0]
+    quest_content = quest.text
+    deactivate_special_daily_quest_text(
+        state.spreadsheet, quest, cache=state.sheet_cache
+    )
 
     state.noncombat.daily_quest_mid[acct] = DailyQuestMidState(bot_reply_post_id=0)
 
@@ -991,6 +996,7 @@ def handle_daily_quest_roll(
     else:
         success_type = DailyQuestSuccessType.CLOSE_SUCCESS
 
+    result_message: Optional[DailyQuestResultMessageData] = None
     try:
         result_messages = load_daily_quest_result_messages(
             state.spreadsheet, cache=state.sheet_cache
@@ -998,13 +1004,14 @@ def handle_daily_quest_roll(
         pool = _choose_daily_quest_pool(
             [m for m in result_messages if m.success_type == success_type], acct
         )
-        message = random.choice(pool).message if pool else None
+        if pool:
+            result_message = random.choice(pool)
     except Exception:
-        message = None
+        logger.exception("일일 의뢰 결과 메시지 로드 실패")
 
-    judgment = (
-        f"{success_type.value}! {message}" if message else f"{success_type.value}!"
-    )
+    judgment = f"{success_type.value}!"
+    if result_message is not None:
+        judgment += f" {result_message.message}"
 
     # gold 컬럼은 봇이 직접 갱신하지 않는다 — "가계부" 시트 기록을 근거로
     # 시트 수식이 계산한다. 이 값은 가계부 기록·재조회가 실패했을 때만 쓰이는
@@ -1027,6 +1034,10 @@ def handle_daily_quest_roll(
     # 저장에 실패하면 mid 상태를 남겨 두어 같은 게시물에 재시도할 수 있게 한다.
     if save_succeeded:
         del state.noncombat.daily_quest_mid[acct]
+        if result_message is not None:
+            deactivate_special_daily_quest_text(
+                state.spreadsheet, result_message, cache=state.sheet_cache
+            )
         ledger_appended = False
         try:
             append_ledger_row(

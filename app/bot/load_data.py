@@ -39,6 +39,8 @@ logger = logging.getLogger(__name__)
 
 _UNFORMATTED = ValueRenderOption.unformatted
 _CONFIG_SHEET = "config"
+_DAILY_QUEST_SHEET = "일일 의뢰"
+_DAILY_QUEST_RESULT_SHEET = "일일 의뢰 결과 메시지"
 
 
 def _worksheet(
@@ -443,29 +445,30 @@ def load_daily_quest_pools(
     `quest_content_special_for`/`quest_content_weight`(선택 컬럼)는 같은 행의
     quest_content에만 걸리고, 비중이 0인 의뢰는 담지 않는다.
     """
-    ws = _worksheet(spreadsheet, "일일 의뢰", cache)
+    ws = _worksheet(spreadsheet, _DAILY_QUEST_SHEET, cache)
     records = ws.get_all_records(value_render_option=_UNFORMATTED)
 
-    def _active_rows(value_col: str) -> list[dict]:
+    def _active_rows(value_col: str) -> list[tuple[int, dict]]:
         return [
-            r
-            for r in records
+            (row, r)
+            for row, r in enumerate(records, start=2)
             if str(r.get(value_col, "") or "")
             and parse_spreadsheet_bool(r.get(f"{value_col}_active", False))
         ]
 
     return DailyQuestPools(
         client_categories=[
-            str(r["client_category"]) for r in _active_rows("client_category")
+            str(r["client_category"]) for _, r in _active_rows("client_category")
         ],
-        client_names=[str(r["client_name"]) for r in _active_rows("client_name")],
+        client_names=[str(r["client_name"]) for _, r in _active_rows("client_name")],
         quest_contents=[
             DailyQuestContentData(
                 text=str(r["quest_content"]),
                 special_for=parse_acct_list(r.get("quest_content_special_for")),
                 weight=weight,
+                row=row,
             )
-            for r in _active_rows("quest_content")
+            for row, r in _active_rows("quest_content")
             if (weight := parse_weight(r.get("quest_content_weight"))) > 0
         ],
     )
@@ -476,13 +479,50 @@ def load_daily_quest_result_messages(
 ) -> list[DailyQuestResultMessageData]:
     """'일일 의뢰 결과 메시지' 시트를 읽어 `active`가 체크된 행만
     DailyQuestResultMessageData 리스트로 반환한다."""
-    ws = _worksheet(spreadsheet, "일일 의뢰 결과 메시지", cache)
+    ws = _worksheet(spreadsheet, _DAILY_QUEST_RESULT_SHEET, cache)
     records = ws.get_all_records(value_render_option=_UNFORMATTED)
     return [
-        DailyQuestResultMessageData.from_dict(r)
-        for r in records
+        DailyQuestResultMessageData.from_dict(r, row)
+        for row, r in enumerate(records, start=2)
         if r.get("message") and parse_spreadsheet_bool(r.get("active", False))
     ]
+
+
+def deactivate_special_daily_quest_text(
+    spreadsheet: gspread.Spreadsheet,
+    entry: DailyQuestContentData | DailyQuestResultMessageData,
+    cache: Optional[SheetCache] = None,
+) -> None:
+    """방금 출력한 문구가 한 캐릭터만의 전용이면 active를 꺼서 다시 나오지 않게
+    한다. 여러 캐릭터가 적힌 전용은 그대로 둔다 — 끄면 아직 못 본 캐릭터에게도
+    나오지 않는다. 실패해도 예외를 내지 않는다 — 답글은 그대로 나가야 한다.
+
+    테스트 배포에서는 끄지 않는다. 시트를 운영과 공유하므로 테스트에서 끄면
+    운영에서는 한 번도 나오지 못한다.
+    """
+    if len(entry.special_for) != 1 or entry.row is None or is_test_instance():
+        return
+    if isinstance(entry, DailyQuestContentData):
+        sheet, column = _DAILY_QUEST_SHEET, "quest_content_active"
+    else:
+        sheet, column = _DAILY_QUEST_RESULT_SHEET, "active"
+
+    try:
+        header = (
+            cache.get_all_values(sheet, value_render_option=_UNFORMATTED)[0]
+            if cache is not None
+            else spreadsheet.worksheet(sheet).row_values(1)
+        )
+        col = header.index(column) + 1
+    except Exception:
+        logger.exception("전용 문구의 active 컬럼을 찾지 못했습니다: %s", sheet)
+        return
+    write_cells(
+        spreadsheet,
+        [PendingCellWrite(worksheet_title=sheet, row=entry.row, col=col, value=False)],
+        cache,
+        "전용 문구 끄기",
+    )
 
 
 def load_general_quest_sheet(
